@@ -1,0 +1,6 @@
+# One server name or IP address per line. Lines starting with # are skipped.
+# In the menu use option 4 (Server list) and pick this file.
+WEB01.customer.local
+WEB02.customer.local
+APP01
+10.20.0.15

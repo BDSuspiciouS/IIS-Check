@@ -1,0 +1,577 @@
+// ============================================================
+// SOC THREAT HUNTING + VULNERABILITY + SERVER STATUS
+// NemesIIS - CVE-2026-142748
+// HTTP.sys  - CVE-2026-145705
+// IIS OOB   - CVE-2026-105519  (new in V3.3)
+//
+// C0       : Registered vulnerabilities
+// C1-C10   : Possible exploitation indicators
+// C11      : Windows Server overview and ScanStatus
+// C12-C16  : Follow-up per Z-CERT 12-12 (new in V3.3):
+//            LSASS dump, EDR tampering, SYSTEM from IIS
+//
+// Note: TVM only shows OPEN vulnerabilities. "No open
+// registration" does not prove a patch; missing TVM data
+// certainly does not. HTTP.sys abuse (memory leak) leaves no
+// process traces: review the HTTPERR and IIS logs for that.
+//
+// Investigation period: 30 days
+// No let definitions
+// ============================================================
+
+union
+(
+    // C0 - Registered vulnerabilities
+    DeviceTvmSoftwareVulnerabilities
+    | where CveId in~ (
+        "CVE-2026-142748",
+        "CVE-2026-145705",
+        "CVE-2026-105519"
+    )
+    | where OSPlatform contains "Server"
+    | summarize
+        CVEs = make_set(CveId)
+        by DeviceName, DeviceId, OSPlatform
+    | project
+        Timestamp = datetime(null),
+        DeviceName,
+        DeviceId,
+        Check = "00 Vulnerability registered",
+        Severity = "Vulnerable",
+        Account = "",
+        Detail = strcat(
+            "CVEs: ", tostring(CVEs),
+            " | OS: ", OSPlatform
+        ),
+        Parent = "",
+        MaintenanceIndicator = "Not applicable",
+        ScanStatus = ""
+),
+(
+    // C1 - Compiler activity from IIS
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName in~ ("vbc.exe", "csc.exe")
+    | where InitiatingProcessFileName =~ "w3wp.exe"
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | extend MaintenanceIndicator = case(
+        ProcessCommandLine contains @"\Temporary ASP.NET Files\"
+            and ProcessCommandLine contains ".cmdline",
+        "Probably regular ASP.NET compilation",
+        "No maintenance indication"
+    )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "01 Compiler from IIS",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator,
+        ScanStatus = ""
+),
+(
+    // C2 - Shells and reconnaissance from IIS
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName in~ (
+        "cmd.exe", "powershell.exe", "pwsh.exe",
+        "whoami.exe", "hostname.exe", "ipconfig.exe",
+        "systeminfo.exe", "net.exe", "netstat.exe",
+        "nltest.exe", "wmic.exe", "certutil.exe",
+        "curl.exe", "bitsadmin.exe", "schtasks.exe"
+    )
+    | where InitiatingProcessFileName =~ "w3wp.exe"
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "02 Shell from IIS",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C3 - Possible machineKey theft
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName in~ (
+        "cmd.exe", "powershell.exe", "pwsh.exe",
+        "findstr.exe", "reg.exe", "certutil.exe",
+        "wscript.exe", "cscript.exe"
+    )
+    | where ProcessCommandLine contains "AutoGenKeys"
+        or ProcessCommandLine contains "machineKey"
+        or ProcessCommandLine contains "validationKey"
+        or ProcessCommandLine contains "decryptionKey"
+        or (
+            ProcessCommandLine contains "web.config"
+            and (
+                ProcessCommandLine contains "findstr"
+                or ProcessCommandLine contains "Get-Content"
+                or ProcessCommandLine contains "Select-String"
+                or ProcessCommandLine contains "copy"
+            )
+        )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "03 Possible machineKey theft",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C4 - GodPotato and suspicious svchost
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName =~ "GodPotato.exe"
+        or ProcessCommandLine contains "GodPotato"
+        or (
+            FileName =~ "svchost.exe"
+            and FolderPath !startswith @"C:\Windows\System32\"
+            and FolderPath !startswith @"C:\Windows\SysWOW64\"
+            and FolderPath !startswith @"C:\Windows\WinSxS\"
+        )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "04 Suspicious privilege escalation process",
+        Severity = "High",
+        Account = AccountName,
+        Detail = strcat(
+            FolderPath, " | ", ProcessCommandLine
+        ),
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C5 - Possible webshells
+    DeviceFileEvents
+    | where Timestamp > ago(30d)
+    | where ActionType in (
+        "FileCreated", "FileModified", "FileRenamed"
+    )
+    | where FileName endswith ".aspx"
+        or FileName endswith ".ashx"
+        or FileName endswith ".asmx"
+        or FileName endswith ".asp"
+    | where InitiatingProcessFileName =~ "w3wp.exe"
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+        or FileName matches regex
+            @"(?i)^(_vti_[0-9a-f]{6}|svc_[a-z0-9]{6})\.aspx$"
+    | extend MaintenanceIndicator = case(
+        InitiatingProcessFileName in~ (
+            "msiexec.exe",
+            "TrustedInstaller.exe",
+            "TiWorker.exe"
+        ),
+        "Possible installation or update activity",
+        "No maintenance indication"
+    )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "05 Possible webshell",
+        Severity = "High",
+        Account = InitiatingProcessAccountName,
+        Detail = FolderPath,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator,
+        ScanStatus = ""
+),
+(
+    // C6 - Suspicious files created from IIS
+    DeviceFileEvents
+    | where Timestamp > ago(30d)
+    | where ActionType == "FileCreated"
+    | where InitiatingProcessFileName =~ "w3wp.exe"
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | where FileName endswith ".exe"
+        or FileName endswith ".dll"
+        or FileName endswith ".ps1"
+        or FileName endswith ".bat"
+    | extend MaintenanceIndicator = case(
+        FolderPath contains @"\Temporary ASP.NET Files\"
+            and FileName startswith "App_Web_"
+            and FileName endswith ".dll"
+            and InitiatingProcessFileName in~ (
+                "csc.exe", "vbc.exe"
+            ),
+        "Probably regular ASP.NET compilation",
+        InitiatingProcessFileName in~ (
+            "msiexec.exe",
+            "TrustedInstaller.exe",
+            "TiWorker.exe"
+        ),
+        "Possible installation or update activity",
+        "No maintenance indication"
+    )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "06 Suspicious file from IIS",
+        Severity = "High",
+        Account = InitiatingProcessAccountName,
+        Detail = FolderPath,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator,
+        ScanStatus = ""
+),
+(
+    // C7 - IIS child process with outbound internet traffic
+    DeviceNetworkEvents
+    | where Timestamp > ago(30d)
+    | where RemoteIPType == "Public"
+    | where InitiatingProcessFileName in~ (
+        "cmd.exe", "powershell.exe", "pwsh.exe",
+        "certutil.exe", "bitsadmin.exe", "curl.exe",
+        "mshta.exe", "rundll32.exe", "regsvr32.exe"
+    )
+    | where InitiatingProcessParentFileName =~ "w3wp.exe"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "07 IIS child process to internet",
+        Severity = "High",
+        Account = InitiatingProcessAccountName,
+        Detail = strcat(
+            InitiatingProcessFileName,
+            " -> ",
+            RemoteIP,
+            ":",
+            tostring(RemotePort),
+            " | ",
+            RemoteUrl
+        ),
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C8 - Possible persistence from IIS
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName in~ (
+        "schtasks.exe", "sc.exe", "reg.exe"
+    )
+    | where InitiatingProcessFileName =~ "w3wp.exe"
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "08 Possible persistence from IIS",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C9 - Executables from IIS directories
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FolderPath contains @"\inetpub\wwwroot\"
+        or FolderPath contains @"\inetpub\temp\"
+    | where FileName endswith ".exe"
+        or FileName endswith ".com"
+        or FileName endswith ".scr"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "09 Executable from IIS directory",
+        Severity = "Medium",
+        Account = AccountName,
+        Detail = strcat(
+            FolderPath, " | ", ProcessCommandLine
+        ),
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C10 - Files written by IIS child processes
+    DeviceFileEvents
+    | where Timestamp > ago(30d)
+    | where ActionType in (
+        "FileCreated", "FileModified", "FileRenamed"
+    )
+    | where InitiatingProcessParentFileName =~ "w3wp.exe"
+    | where InitiatingProcessFileName in~ (
+        "cmd.exe", "powershell.exe", "pwsh.exe",
+        "certutil.exe", "bitsadmin.exe", "curl.exe",
+        "mshta.exe", "rundll32.exe", "regsvr32.exe"
+    )
+    | where FileName !startswith "__PSScriptPolicyTest"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "10 File written by IIS child process",
+        Severity = "High",
+        Account = InitiatingProcessAccountName,
+        Detail = FolderPath,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // ========================================================
+    // C11 - Windows Server overview with ScanStatus
+    // One line per DeviceId
+    // ========================================================
+    DeviceInfo
+    | where Timestamp > ago(30d)
+    | where OSPlatform contains "Server"
+    | summarize arg_max(Timestamp, *) by DeviceId
+    | project
+        DeviceName,
+        DeviceId,
+        OSPlatform,
+        OSVersion,
+        LastSeen = Timestamp
+    | join kind=leftouter (
+        DeviceTvmSoftwareVulnerabilities
+        | summarize
+            NemesIISCount = countif(
+                CveId =~ "CVE-2026-142748"
+            ),
+            HTTPsysCount = countif(
+                CveId =~ "CVE-2026-145705"
+            ),
+            IISOOBCount = countif(
+                CveId =~ "CVE-2026-105519"
+            ),
+            TVMRegistrations = count()
+            by DeviceId
+    ) on DeviceId
+    | join kind=leftouter (
+        DeviceProcessEvents
+        | where Timestamp > ago(30d)
+        | where FileName =~ "w3wp.exe"
+        | summarize
+            IISLastSeen = max(Timestamp)
+            by DeviceId
+    ) on DeviceId
+    | extend NemesIISStatus = case(
+        NemesIISCount > 0,
+        "Vulnerable according to Defender",
+        "No open registration"
+    )
+    | extend HTTPsysStatus = case(
+        HTTPsysCount > 0,
+        "Vulnerable according to Defender",
+        "No open registration"
+    )
+    | extend IISOOBStatus = case(
+        IISOOBCount > 0,
+        "Vulnerable according to Defender",
+        "No open registration"
+    )
+    | extend ScanStatus = case(
+        TVMRegistrations > 0,
+        "TVM data present",
+        "No TVM data found"
+    )
+    | extend IISActivity = case(
+        isnotnull(IISLastSeen),
+        "Yes",
+        "No"
+    )
+    | extend OpenCVEs =
+        iff(NemesIISCount > 0, 1, 0)
+        + iff(HTTPsysCount > 0, 1, 0)
+        + iff(IISOOBCount > 0, 1, 0)
+    | extend PatchStatus = case(
+        isnull(TVMRegistrations) or TVMRegistrations == 0,
+        "Unknown - no TVM data, check manually",
+        OpenCVEs > 1,
+        strcat(tostring(OpenCVEs), " of 3 CVEs still open"),
+        OpenCVEs == 1,
+        "1 of 3 CVEs still open",
+        "None of the 3 CVEs open in TVM"
+    )
+    | project
+        Timestamp = LastSeen,
+        DeviceName,
+        DeviceId,
+        Check = "11 Server overview and patch status",
+        Severity = "Info",
+        Account = "",
+        Detail = strcat(
+            "OS: ", OSPlatform,
+            " | Version: ", OSVersion,
+            " | NemesIIS: ", NemesIISStatus,
+            " | HTTP.sys: ", HTTPsysStatus,
+            " | IIS OOB 105519: ", IISOOBStatus,
+            " | IIS activity: ", IISActivity,
+            " | Patch status: ", PatchStatus
+        ),
+        Parent = "",
+        MaintenanceIndicator = "Not applicable",
+        ScanStatus
+),
+(
+    // C12 - Possible LSASS dump (process)
+    // Z-CERT: LSASS read out = assume stolen credentials
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where FileName in~ ("procdump.exe", "procdump64.exe")
+        or (
+            ProcessCommandLine contains "comsvcs"
+            and ProcessCommandLine contains "MiniDump"
+        )
+        or (
+            ProcessCommandLine contains "lsass"
+            and FileName in~ (
+                "rundll32.exe", "powershell.exe", "pwsh.exe",
+                "cmd.exe", "taskmgr.exe", "sqldumper.exe",
+                "createdump.exe", "werfault.exe"
+            )
+        )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "12 Possible LSASS dump",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C13 - Dump files that indicate LSASS theft
+    DeviceFileEvents
+    | where Timestamp > ago(30d)
+    | where ActionType == "FileCreated"
+    | where FileName endswith ".dmp"
+    | where FileName contains "lsass"
+        or InitiatingProcessFileName in~ (
+            "rundll32.exe", "procdump.exe", "procdump64.exe",
+            "powershell.exe", "pwsh.exe", "cmd.exe"
+        )
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "13 Suspicious dump file",
+        Severity = "High",
+        Account = InitiatingProcessAccountName,
+        Detail = FolderPath,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C14 - Attempts to disable Defender/EDR (EDR killer)
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where ProcessCommandLine contains "DisableRealtimeMonitoring"
+        or ProcessCommandLine contains "DisableBehaviorMonitoring"
+        or ProcessCommandLine contains "DisableIOAVProtection"
+        or ProcessCommandLine contains "Add-MpPreference"
+        or (
+            FileName in~ (
+                "sc.exe", "net.exe", "net1.exe", "taskkill.exe",
+                "reg.exe", "powershell.exe", "pwsh.exe"
+            )
+            and (
+                ProcessCommandLine contains "WinDefend"
+                or ProcessCommandLine contains "MsSense"
+                or ProcessCommandLine contains "SenseIR"
+                or ProcessCommandLine contains "MsMpEng"
+                or ProcessCommandLine contains "WdFilter"
+                or ProcessCommandLine contains "WdNisSvc"
+                or ProcessCommandLine contains "Windows Defender"
+            )
+        )
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "14 Possible EDR tampering (process)",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C15 - Tamper attempts reported by Defender itself
+    DeviceEvents
+    | where Timestamp > ago(30d)
+    | where ActionType == "TamperingAttempt"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "15 Tamper attempt reported by Defender",
+        Severity = "High",
+        Account = InitiatingProcessAccountName,
+        Detail = strcat(
+            InitiatingProcessFileName, " | ",
+            tostring(AdditionalFields)
+        ),
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+),
+(
+    // C16 - Process as SYSTEM in a chain from IIS
+    // (privilege escalation, e.g. GodPotato). False positive
+    // possible if an app pool runs as LocalSystem.
+    DeviceProcessEvents
+    | where Timestamp > ago(30d)
+    | where InitiatingProcessFileName =~ "w3wp.exe"
+        or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | where AccountSid == "S-1-5-18"
+    | project
+        Timestamp,
+        DeviceName,
+        DeviceId,
+        Check = "16 SYSTEM process from IIS",
+        Severity = "High",
+        Account = AccountName,
+        Detail = ProcessCommandLine,
+        Parent = InitiatingProcessCommandLine,
+        MaintenanceIndicator = "No maintenance indication",
+        ScanStatus = ""
+)
+| extend InvestigationPriority = case(
+    Severity == "Vulnerable",
+    "Vulnerable",
+    MaintenanceIndicator == "Probably regular ASP.NET compilation",
+    "Low",
+    Severity == "High"
+        and MaintenanceIndicator == "No maintenance indication",
+    "High",
+    Severity == "High"
+        and MaintenanceIndicator != "No maintenance indication",
+    "Medium",
+    Severity == "Medium",
+    "Medium",
+    "Info"
+)
+| order by Check asc, DeviceName asc, Timestamp desc

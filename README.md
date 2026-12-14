@@ -1,0 +1,232 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="IIS-Check: find vulnerable and breached IIS servers across all your customers" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/BDSuspiciouS/IIS-Check?label=version&color=5e7bff&style=flat-square"></a>
+  <a href="https://github.com/BDSuspiciouS/IIS-Check/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/BDSuspiciouS/IIS-Check/total?color=8b5cf6&style=flat-square"></a>
+  <img alt="Windows Server, tested on 2022" src="https://img.shields.io/badge/Windows%20Server-tested%20on%202022-2a9bff?style=flat-square">
+  <img alt="PowerShell 5.1" src="https://img.shields.io/badge/PowerShell-5.1-1f6feb?style=flat-square">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3bd47a?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <b>Find every vulnerable and breached IIS server, at every customer, in one afternoon.</b><br>
+  IIS-Check finds your Windows servers, checks them all at once for NemesIIS, iis2bleed and CVE-2026-105519,<br>
+  hunts for traces of a break-in, and hands the SOC one file per customer. Read-only, nothing to install, no cloud.
+</p>
+
+<p align="center">
+  <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest"><b>⬇&nbsp; Download the field tool</b></a>
+  &nbsp;·&nbsp; <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest"><b>⬇&nbsp; Download the SOC dashboard</b></a>
+  &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
+  &nbsp;·&nbsp; <a href="#what-it-checks">What it checks</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/dashboard-overview.png" alt="The SOC dashboard: status tiles, every customer's worst status and the list of what to do today" width="92%">
+</p>
+
+## The three vulnerabilities
+
+| CVE | Name | What it is | Fixed by |
+|---|---|---|---|
+| CVE-2026-142748 | **NemesIIS** | Code injection in ASP.NET on .NET Framework: take over the server without logging in | .NET update of 8 December |
+| CVE-2026-145705 | **iis2bleed** | HTTP.sys reads past its buffer on HTTP/2 and HTTP/3 multi-range requests, so `web.config` and other files can leak | Windows out-of-band update of 10 December |
+| CVE-2026-105519 | – | Bypass of access rules with ASP.NET Forms authentication | Windows out-of-band update of 10 December |
+
+For each server IIS-Check answers four questions: **Is it vulnerable? Is it patched? Was it patched in time? Are there traces of a break-in?** The answers add up to one status, and the dashboard turns all statuses of all customers into one overview.
+
+## What it does
+
+- **One double-click for the engineer.** Unzip, double-click `Start IIS-Check.cmd`, type the customer name and pick a scan. A clear menu, no parameters to remember.
+- **Finds the servers for you.** From Active Directory, from a network range (it scans for WinRM and web ports), or both at once without duplicates. Servers outside the domain are found too.
+- **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried once on its IP address. What stays unreachable is listed with the reason, so nothing silently drops off.
+- **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number, whether the server rebooted afterwards, and whether it was patched before the deadline.
+- **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys and Temporary ASP.NET Files, disguised processes, miners, the "Sorry" ransomware, connections to attacker IPs and attacker domains in the DNS cache. [The full list is below](#what-it-checks).
+- **Reads the IIS logs.** NemesIIS attack patterns, attacker IPs, URLs longer than 259 characters, and the iis2bleed fingerprint: a 404 on `WEB~1.CON` followed by a 206 from the same client.
+- **Changes nothing.** The check only reads. It installs nothing, writes nothing on the servers and never shows a secret: of a machineKey it only reports *that* one is set.
+- **One file to send.** Every scan produces one zip with all results, an overview and the log. The engineer sends that file to the SOC.
+- **One dashboard for the SOC.** A single HTML file that works offline. Drag the zips in and see every customer at once: what is breached, what is vulnerable, what to do today. Printable reports per customer, CSV export, backups. The data stays in your browser.
+
+<p align="center">
+  <img src="docs/images/dashboard-drawer.png" alt="Server details: the action to take, every IOC that was found, all fields and the suspicious log lines" width="92%">
+</p>
+
+## How it works
+
+```
+ Lead engineer at the customer                 SOC
+ ─────────────────────────────                 ───
+ Start IIS-Check.cmd
+   │  finds the servers (AD and/or network range)
+   │  checks them all at once over WinRM
+   ▼
+ IIS-Check_<customer>_<date_time>.zip  ──────►  IIS-Dashboard.html
+   (one file per scan)                           drag the zips in:
+                                                 overview, filters,
+                                                 report per customer
+```
+
+### For the engineer
+
+1. Download **IIS-Check-v1.4.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and unzip it on a management server in the customer's domain, for example `C:\Admin\IIS-Check`.
+2. Double-click **`Start IIS-Check.cmd`**.
+3. Type the customer name, choose **3** (AD + network) or **1** (AD only) and confirm with **Y**.
+4. Send the file in `Results\` to the SOC.
+
+```
+   CHECK SERVERS
+    1  Active Directory        all active Windows servers from AD
+    2  Network range           scan IP ranges for WinRM and web ports
+    3  AD + network            recommended: also finds servers outside AD
+    4  Server list             names, IP addresses or a text file
+    5  This computer           only the server you are on now
+   RESULT
+    R  Open the folder with result files (to send to the SOC)
+    O  View the overview of the last run
+   OTHER
+    C  Change customer name   A  Another account   F  Quick run on/off
+    H  Help                   Q  Quit
+```
+
+**Requirements:** Windows PowerShell 5.1 on the computer you run it from (built into Windows Server 2016 and later), WinRM enabled on the servers (the default), and an account with local administrator rights on them, such as a domain admin. Nothing to install.
+
+### For the SOC
+
+1. Download **IIS-SOC-v1.4.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and open `IIS-Dashboard.html` in Edge or Chrome.
+2. Drag one or more result zips onto the page.
+3. Work from the overview: filter by status or customer, fill in which servers are internet-facing, and print a report per customer.
+
+<p align="center">
+  <img src="docs/images/dashboard-servers.png" alt="The Servers tab: every server of every customer with its status, patches and IOC count" width="92%">
+</p>
+
+## What it checks
+
+The check (`Test-IISVulnerability.ps1`) **only reads**.
+
+**Vulnerability and patches**
+- IIS present, and ASP.NET on .NET Framework 3.5 / 4.x
+- Products on top: Exchange, SharePoint, WSUS, RD Web Access
+- The .NET update of 8 December (KB numbers and build limits for .NET 4.8, 4.8.1 and 3.5)
+- The Windows out-of-band update of 10 December (minimum build per Windows version)
+- Rebooted after the patch, reboot pending, patched **on time** (deadlines 9 Dec 08:00 for .NET, 11 Dec 08:00 for the OOB update)
+- HTTP/2 (TLS and cleartext) and HTTP/3, which iis2bleed needs
+- App pools running as LocalSystem, and whether a machineKey is set explicitly
+
+**Traces of a break-in (IOCs)**
+- Known attacker files, folders, scheduled tasks, Run keys and local accounts, also in every user's Temp folder
+- **SHA-256 hashes** of recent programs and scripts in Temp, ProgramData, Public and the websites, compared with the known hash list. Add new hashes with `-ExtraHashes`
+- **Webshells** by name (`_vti_<hex>.aspx`, a capital I instead of an l, ...) and **by content**, also when the name is unknown
+- `preStartInitList.web` and unknown recent DLLs in *Temporary ASP.NET Files*, where attackers persist
+- New startup files in every user's Startup folder
+- Running disguised processes (svchost.exe outside System32) and cryptominers
+- The **Sorry** ransomware: encrypted files (`*.sorry`, `*.tmpab`, `*.tmpac`) and its mutex `Global\WinSingle`
+- **Network:** open connections to known attacker IPs, attacker domains in the DNS cache
+- Microsoft Defender detections, real-time protection and exclusions
+
+**IIS and HTTPERR logs**
+- NemesIIS attack patterns (`/(X(`, `WinSxS`, `aspnet_webadmin`, Unicode separators, ...)
+- Known attacker IPs and domains
+- URLs longer than 259 characters (NCSC criterion)
+- The **iis2bleed pattern**: a 404 on an 8.3 name (`WEB~1.CON`) followed within 30 seconds by a 206 from the same client, or a 206 with Win32 status 998
+
+All KB numbers, build limits, hashes, IPs and patterns sit at the top of the script in the **CONFIGURATION** block, so you can update them in one place.
+
+## Statuses
+
+| Status | Meaning | What to do |
+|---|---|---|
+| **6** | IOC hit | Call the SOC now, isolate the server, investigate |
+| **2** | Vulnerable | Patch and reboot today |
+| **4** | Windows Server 2012 | Cannot be patched: switch off, shield or replace |
+| **5** | Patched late or uncertain | Was it reachable from the internet? Then assume a breach and investigate |
+| **1** | Unknown | No result: check it after all |
+| **3** | Reboot missing | Reboot |
+| **7** | Patched on time | Done (after reviewing exposure and logs) |
+| **0** | Not applicable | No IIS with ASP.NET |
+
+Severity order: 6 > 2 > 4 > 5 > 1 > 3 > 7 > 0. Set **Public = No** for a server in the dashboard and status 5 becomes 7. A server that is fully patched, but *after* the deadline, deliberately stays at 5 until someone has decided whether it was breached.
+
+## Without the menu (RMM and automation)
+
+Per server, for example as SYSTEM from your RMM. Exit code 0 = OK, 1 = action needed, 2 = IOC:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\Test-IISVulnerability.ps1 -Customer "Customer B" -OutputPath \\share\IISCheck
+```
+
+A whole customer from a management server:
+
+```powershell
+scripts\Start-IISCheckCustomer.ps1 -Customer "Customer B" -AD -Range 10.20.0.0/24 -CreateOverview
+```
+
+Merge the results of many customers:
+
+```powershell
+scripts\Merge-IISOverview.ps1 -InputPath \\share\IISCheck -Recurse
+```
+
+| Option of `Test-IISVulnerability.ps1` | Purpose |
+|---|---|
+| `-Quick $true` | Skip the logs and data volumes |
+| `-ExtraHashes 'HASH=description', ...` | Look for extra SHA-256 hashes, for example from a new NCSC list |
+
+## Test it yourself
+
+`testlab/Set-TestIOCs.ps1` places harmless fake indicators on a **test server**, so you can see the check find them. `-Cleanup` removes them again. The files are plain text, the "webshells" are text inside an HTML comment, the attacker domain only goes into the hosts file (127.0.0.2) and nothing connects to an attacker IP.
+
+> Only use it on a test server, never in production.
+
+Tested on Windows Server 2022 in a test domain:
+
+| Test | Result |
+|---|---|
+| Unpatched, clean | status 2 |
+| Unpatched, with fake IOCs | status 6, every planted indicator found |
+| Patched, clean | 0 IOCs, no false positives |
+| Domain controller without IIS | status 0 |
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Research: NemesIIS, iis2bleed and CVE-2026-105519](docs/Research%20NemesIIS%20-%20iis2bleed%20-%20CVE-2026-105519.md) | What the vulnerabilities are, the timeline, what attackers do, IOCs, advice from the authorities, sources and uncertainties |
+| [MSP-wide approach](docs/MSP-wide%20approach%20-%20IIS%20vulnerabilities%20December%202026.md) | How an MSP tackles this across all customers: steering, statuses, investigation along the NCSC decision tree, recovery, communication, planning |
+| [NemesIIS-HTTPsys-IIS V3.3.kql](docs/NemesIIS-HTTPsys-IIS%20V3.3.kql) | KQL for Microsoft Defender XDR / Sentinel to hunt for attacks and traces |
+
+## Limits
+
+Be honest about what a script can see:
+
+- **Not covered:** code that only lives in memory, process behavior, LSASS dumps and network traffic. That is what EDR (such as Defender XDR) and the KQL above are for.
+- Run keys of users who are **not logged on** are not read: that would mean loading their registry hive, which does not fit "read-only".
+- The hash check only looks at files from 1 December onward, at most 3000 per server.
+- KB numbers, build limits, hashes and IPs come from public sources of December 2026. **Check them against MSRC and the NCSC list** before you rely on them.
+- Tested on Windows Server 2022. Not yet tested on 2016, 2019, 2025 and 2012, or on hundreds of servers at once.
+
+## Repository layout
+
+```
+field-tool/                the engineer's package (also as a zip under Releases)
+  Start IIS-Check.cmd      double-click to start
+  README.txt
+  scripts/
+    IIS-Check-Menu.ps1           the menu
+    Start-IISCheckCustomer.ps1   find the servers and check them in parallel
+    Test-IISVulnerability.ps1    the check on one server
+    Merge-IISOverview.ps1        merge overviews
+  Examples/servers-example.txt
+soc-dashboard/             the SOC's package
+  IIS-Dashboard.html
+  README-SOC.txt
+docs/                      research, MSP approach, KQL and images
+testlab/                   fake IOCs for a test server
+Build-Package.ps1          builds both release zips
+```
+
+## License
+
+[MIT](LICENSE) © 2026 Batikan Dulger. Use at your own risk, and only on systems you are allowed to manage.
