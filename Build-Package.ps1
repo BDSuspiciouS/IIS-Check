@@ -6,9 +6,9 @@
     The test lab, passwords and results are NOT included.
 .NOTES
     Author: Batikan Dulger
-    Version 1.4 - 2026-12-14
+    Version 1.5 - 2026-12-14
 #>
-param([string]$Version = '1.4')
+param([string]$Version = '1.5')
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
 $utf8Bom = New-Object Text.UTF8Encoding $true

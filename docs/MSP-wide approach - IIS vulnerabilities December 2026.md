@@ -78,7 +78,7 @@ Every server gets exactly one status. The customer status is the worst server st
 
 | Status | Meaning | Action | Deadline |
 |---|---|---|---|
-| **0 – Not applicable** | No IIS / no ASP.NET on .NET Framework | None; do record the HTTP/2 status for iis2bleed | – |
+| **0 – Not applicable** | No IIS / no ASP.NET on .NET Framework, and no other program that uses HTTP.sys with HTTP/2 or HTTP/3 without the OOB update | None; do record the HTTP/2 status for iis2bleed | – |
 | **1 – Unknown** | Script not run or failed; server not reachable | Find out; counts as **red** until proven otherwise | 24 hours |
 | **2 – Vulnerable** | One or both updates are missing | Patch + reboot immediately; until then take off the internet | Today |
 | **3 – Reboot missing** | Updates are installed, server not rebooted | Schedule a reboot | Today |

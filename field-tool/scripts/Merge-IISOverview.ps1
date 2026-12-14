@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.4 - 2026-12-14. Only reads the input; only writes in the output folder.
+    Version 1.5 - 2026-12-14. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -123,6 +123,7 @@ foreach ($key in $latest.Keys) {
         IOCDetails        = $u.IOCDetails
         LogAttempts       = $u.LogAttempts
         Http2Tls          = $u.Http2Tls
+        HttpSysOtherApps  = $u.HttpSysOtherApps
         Remarks           = ($remarks -join ' | ')
         ScriptNotes       = $u.Notes
         CheckedAt         = $u.Timestamp
@@ -147,7 +148,7 @@ if ($expected.Count) {
                 Customer = $v.Customer; Server = $v.Server; Status = 1; StatusText = $statusName[1]; Action = $action[1]
                 Public = ''; ReachableUntil = ''; DMZ = ''; OS = ''; Products = ''; DotNetOK = ''; OobOK = ''
                 RebootAfterPatch = ''; OnTime = ''; LastReboot = ''; IOCCount = ''; IOCDetails = ''
-                LogAttempts = ''; Http2Tls = ''; Remarks = 'No script result'; ScriptNotes = ''; CheckedAt = ''
+                LogAttempts = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = 'No script result'; ScriptNotes = ''; CheckedAt = ''
             })
         }
     }

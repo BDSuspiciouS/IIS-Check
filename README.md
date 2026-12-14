@@ -70,7 +70,7 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 
 ### For the engineer
 
-1. Download **IIS-Check-v1.4.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and unzip it on a management server in the customer's domain, for example `C:\Admin\IIS-Check`.
+1. Download **IIS-Check-v1.5.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and unzip it on a management server in the customer's domain, for example `C:\Admin\IIS-Check`.
 2. Double-click **`Start IIS-Check.cmd`**.
 3. Type the customer name, choose **3** (AD + network) or **1** (AD only) and confirm with **Y**.
 4. Send the file in `Results\` to the SOC.
@@ -94,7 +94,7 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 
 ### For the SOC
 
-1. Download **IIS-SOC-v1.4.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and open `IIS-Dashboard.html` in Edge or Chrome.
+1. Download **IIS-SOC-v1.5.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and open `IIS-Dashboard.html` in Edge or Chrome.
 2. Drag one or more result zips onto the page.
 3. Work from the overview: filter by status or customer, fill in which servers are internet-facing, and print a report per customer.
 
@@ -113,6 +113,7 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 - The Windows out-of-band update of 10 December (minimum build per Windows version)
 - Rebooted after the patch, reboot pending, patched **on time** (deadlines 9 Dec 08:00 for .NET, 11 Dec 08:00 for the OOB update)
 - HTTP/2 (TLS and cleartext) and HTTP/3, which iis2bleed needs
+- **HTTP.sys outside IIS:** iis2bleed sits in HTTP.sys, which other programs use too (ADFS, Web Application Proxy, SQL Reporting Services, WinRM over HTTPS, your own services). A server without IIS where such a program listens over HTTPS (HTTP/2) and the OOB update is missing gets status 2, with the program in the notes
 - App pools running as LocalSystem, and whether a machineKey is set explicitly
 
 **Traces of a break-in (IOCs)**
@@ -145,7 +146,7 @@ All KB numbers, build limits, hashes, IPs and patterns sit at the top of the scr
 | **1** | Unknown | No result: check it after all |
 | **3** | Reboot missing | Reboot |
 | **7** | Patched on time | Done (after reviewing exposure and logs) |
-| **0** | Not applicable | No IIS with ASP.NET |
+| **0** | Not applicable | No IIS with ASP.NET, and no other program using HTTP.sys with HTTP/2 or HTTP/3 (or that one is patched) |
 
 Severity order: 6 > 2 > 4 > 5 > 1 > 3 > 7 > 0. Set **Public = No** for a server in the dashboard and status 5 becomes 7. A server that is fully patched, but *after* the deadline, deliberately stays at 5 until someone has decided whether it was breached.
 
@@ -204,6 +205,7 @@ Be honest about what a script can see:
 - **Not covered:** code that only lives in memory, process behavior, LSASS dumps and network traffic. That is what EDR (such as Defender XDR) and the KQL above are for.
 - Run keys of users who are **not logged on** are not read: that would mean loading their registry hive, which does not fit "read-only".
 - The hash check only looks at files from 1 December onward, at most 3000 per server.
+- HTTP.sys outside IIS: only programs that are **listening at the moment of the scan** are seen. A service that is stopped then is missed. Their own logs are not read, only the IIS and HTTPERR logs.
 - KB numbers, build limits, hashes and IPs come from public sources of December 2026. **Check them against MSRC and the NCSC list** before you rely on them.
 - Tested on Windows Server 2022. Not yet tested on 2016, 2019, 2025 and 2012, or on hundreds of servers at once.
 

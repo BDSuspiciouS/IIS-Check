@@ -1,6 +1,6 @@
 ﻿IIS-CHECK DECEMBER 2026 - FIELD TOOL FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.4 - 2026-12-14
+Author: Batikan Dulger - version 1.5 - 2026-12-14
 ==========================================================================
 
 IN SHORT
@@ -49,6 +49,7 @@ WHAT THE SCRIPT DOES ON THE SERVERS
   The check script is sent over the WinRM connection and runs in memory.
   Checked: IIS/ASP.NET present, .NET update of 8 Dec, Windows OOB update
   of 10 Dec, reboot after the patch, pending reboot, HTTP/2-3 settings,
+  other programs than IIS that use HTTP.sys (iis2bleed also hits those),
   machineKeys (only whether they are set, never the value), and traces of
   a break-in:
   - known files, folders, tasks, Run keys and accounts of the attackers,

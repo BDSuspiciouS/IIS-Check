@@ -11,7 +11,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.4 - 2026-12-14
+    Version 1.5 - 2026-12-14
 #>
 [CmdletBinding()]
 param(
@@ -23,7 +23,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ToolVersion = '1.4'
+$ToolVersion = '1.5'
 $ScriptFolder = $PSScriptRoot
 $PackageFolder = Split-Path $ScriptFolder -Parent
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
