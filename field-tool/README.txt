@@ -1,6 +1,6 @@
 ﻿IIS-CHECK DECEMBER 2026 - FIELD TOOL FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.5 - 2026-12-14
+Author: Batikan Dulger - version 1.6 - 2026-12-14
 ==========================================================================
 
 IN SHORT
@@ -46,6 +46,8 @@ REQUIREMENTS
 
 WHAT THE SCRIPT DOES ON THE SERVERS
   Read only. Nothing is installed, changed or left behind.
+  Runs at below-normal priority and reads the logs line by line, so memory
+  stays low (about 200 MB) however large the logs are.
   The check script is sent over the WinRM connection and runs in memory.
   Checked: IIS/ASP.NET present, .NET update of 8 Dec, Windows OOB update
   of 10 Dec, reboot after the patch, pending reboot, HTTP/2-3 settings,
