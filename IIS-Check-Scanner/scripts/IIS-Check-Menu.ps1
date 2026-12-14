@@ -1,13 +1,13 @@
 ﻿<#
 .SYNOPSIS
-    Field tool for the IIS check of December 2026 (NemesIIS, iis2bleed, CVE-2026-105519).
-    Start it through "Start IIS-Check.cmd" in the main folder of the package.
+    IIS-Check Scanner: the menu for the IIS check of December 2026 (NemesIIS, iis2bleed, CVE-2026-105519).
+    Start it through "Start IIS-Check.cmd" in the IIS-Check-Scanner folder.
 
 .DESCRIPTION
     Meant for the lead engineer at one customer. Enter the customer name, choose how the servers
     are found (Active Directory, network scan, a list or this computer), and run the check.
     After every scan the tool creates one result file (zip) in the Results folder. You send that
-    file to the SOC; the SOC loads it into the IIS dashboard.
+    file to the SOC; the SOC loads it into the IIS-Check Dashboard.
 
 .NOTES
     Author: Batikan Dulger
@@ -27,7 +27,7 @@ $ToolVersion = '1.6'
 $ScriptFolder = $PSScriptRoot
 $PackageFolder = Split-Path $ScriptFolder -Parent
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
-try { $Host.UI.RawUI.WindowTitle = "IIS check December 2026 - version $ToolVersion" } catch { }
+try { $Host.UI.RawUI.WindowTitle = "IIS-Check Scanner - version $ToolVersion" } catch { }
 
 # Files from a downloaded zip are 'blocked'; unblocking them is harmless and avoids warnings
 Get-ChildItem $PackageFolder -Recurse -File -Include *.ps1, *.cmd -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
@@ -291,7 +291,7 @@ function Show-Help {
     Clear-Host
     @"
 
-  HELP - IIS check December 2026
+  HELP - IIS-Check Scanner
 
   WHAT IT DOES
     Checks Windows servers for NemesIIS (CVE-2026-142748), iis2bleed (CVE-2026-145705)
@@ -337,7 +337,7 @@ if ($Action -eq 'Local') { Start-LocalCheck; exit 0 }
 Clear-Host
 Write-Host ''
 Write-Line '='
-Write-Host '   IIS CHECK DECEMBER 2026' -ForegroundColor White
+Write-Host '   IIS-CHECK SCANNER' -ForegroundColor White
 Write-Host "   Batikan Dulger  -  version $ToolVersion" -ForegroundColor DarkGray
 Write-Line '='
 Set-Customer
@@ -347,7 +347,7 @@ while ($true) {
     $accountText = if ($Script:Account) { $Script:Account.UserName } else { "$env:USERDOMAIN\$env:USERNAME (logged-in account)" }
     Write-Host ''
     Write-Line '='
-    Write-Host '   IIS CHECK DECEMBER 2026' -ForegroundColor White
+    Write-Host '   IIS-CHECK SCANNER' -ForegroundColor White
     Write-Host '   NemesIIS  |  iis2bleed  |  CVE-2026-105519' -ForegroundColor Gray
     Write-Host "   Batikan Dulger  -  version $ToolVersion" -ForegroundColor DarkGray
     Write-Line '='

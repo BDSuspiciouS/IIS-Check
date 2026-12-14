@@ -1,11 +1,11 @@
-﻿IIS-CHECK DECEMBER 2026 - FIELD TOOL FOR THE LEAD ENGINEER
+﻿IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
 Author: Batikan Dulger - version 1.6 - 2026-12-14
 ==========================================================================
 
 IN SHORT
-  1. Unzip this package on a management server in the customer's domain
-     (for example C:\Admin\IIS-Check). Not in Program Files.
+  1. Unzip IIS-Check-Scanner.zip on a management server in the customer's domain
+     (for example C:\Admin\IIS-Check-Scanner). Not in Program Files.
   2. Double-click "Start IIS-Check.cmd".
   3. Enter the customer name.
   4. Choose 3 (AD + network) or 1 (AD only). First you see which servers
@@ -70,7 +70,7 @@ WHAT THE SCRIPT DOES ON THE SERVERS
   users who are not logged in. That remains work for the EDR/the SOC.
 
 WHAT IS IN THE RESULT FILE
-  result.json         all results in one file (for the SOC dashboard)
+  result.json         all results in one file (for the IIS-Check Dashboard)
   <server>.csv        full result per server
   *_loghits.txt       first suspicious log lines
   Inventory.csv       all servers found, with source and ports

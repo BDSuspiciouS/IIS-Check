@@ -179,7 +179,7 @@ $total = @{}; foreach ($n in 0..7) { $total[$n] = @($servers | Where-Object { [i
 
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.Append(@"
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>IIS vulnerabilities - overview</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>IIS-Check overview</title>
 <style>
 body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#111;background:#fafafa}
 h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:28px 0 8px}
@@ -215,7 +215,7 @@ foreach ($v in $today) {
     $sn = [int]$v.Status
     [void]$sb.Append("<tr><td><span class='st' style='background:$($color[$sn])'>$(Format-Html $v.StatusText)</span></td><td>$(Format-Html $v.Customer)</td><td>$(Format-Html $v.Server)</td><td>$(Format-Html $v.Action)</td><td>$(Format-Html $v.Public)</td><td>$(Format-Html $v.Products)</td><td>$(Format-Html $v.IOCDetails)</td><td>$(Format-Html $v.Remarks)</td></tr>")
 }
-[void]$sb.Append("</table><p style='color:#888;font-size:12px;margin-top:24px'>IIS check December 2026 (NemesIIS, iis2bleed, CVE-2026-105519) &middot; compiled with the scripts of Batikan Dulger &middot; $(Get-Date -Format 'yyyy-MM-dd HH:mm')</p></body></html>")
+[void]$sb.Append("</table><p style='color:#888;font-size:12px;margin-top:24px'>IIS-Check Scanner (NemesIIS, iis2bleed, CVE-2026-105519) &middot; compiled with the scripts of Batikan Dulger &middot; $(Get-Date -Format 'yyyy-MM-dd HH:mm')</p></body></html>")
 Set-Content -Path (Join-Path $OutputPath 'Overview.html') -Value $sb.ToString() -Encoding UTF8
 
 Write-Output ("{0} servers, {1} customers. IOC: {2} | Assume breach: {3} | Vulnerable: {4} | 2012: {5} | Reboot: {6} | Unknown: {7} | Done: {8} | n/a: {9}" -f

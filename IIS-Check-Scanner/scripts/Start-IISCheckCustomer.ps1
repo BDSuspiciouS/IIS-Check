@@ -119,7 +119,7 @@ function Invoke-PortScan([string[]]$addresses, [int[]]$ports, [int]$waitMs = 800
 
 $null = New-Item -ItemType Directory -Path $OutputPath -Force
 $startTime = Get-Date
-Write-Host "IIS check December 2026 - customer: $Customer" -ForegroundColor White
+Write-Host "IIS-Check Scanner - customer: $Customer" -ForegroundColor White
 Write-Host "Script: Batikan Dulger - version 1.6 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
 
 # ============================================================

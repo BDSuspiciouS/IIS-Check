@@ -17,14 +17,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest"><b>⬇&nbsp; Download the field tool</b></a>
-  &nbsp;·&nbsp; <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest"><b>⬇&nbsp; Download the SOC dashboard</b></a>
+  <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip"><b>⬇&nbsp; IIS-Check-Scanner.zip</b></a>
+  &nbsp;·&nbsp; <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip"><b>⬇&nbsp; IIS-Check-Dashboard.zip</b></a>
   &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp; <a href="#what-it-checks">What it checks</a>
 </p>
 
+IIS-Check has two parts:
+
+| Part | For | Download | What you do with it |
+|---|---|---|---|
+| **IIS-Check Scanner** | the engineer at the customer | [IIS-Check-Scanner.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip) | Unzip, double-click `Start IIS-Check.cmd`, send the result file to the SOC |
+| **IIS-Check Dashboard** | the SOC | [IIS-Check-Dashboard.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip) | Open `IIS-Check-Dashboard.html` and drag the result files in |
+
 <p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="The SOC dashboard: status tiles, every customer's worst status and the list of what to do today" width="92%">
+  <img src="docs/images/dashboard-overview.png" alt="The IIS-Check Dashboard: status tiles, every customer's worst status and the list of what to do today" width="92%">
 </p>
 
 ## The three vulnerabilities
@@ -57,21 +64,22 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 ## How it works
 
 ```
- Lead engineer at the customer                 SOC
- ─────────────────────────────                 ───
+ IIS-Check Scanner                             IIS-Check Dashboard
+ (engineer at the customer)                    (SOC)
+ ─────────────────────────────                 ───────────────────
  Start IIS-Check.cmd
    │  finds the servers (AD and/or network range)
    │  checks them all at once over WinRM
    ▼
- IIS-Check_<customer>_<date_time>.zip  ──────►  IIS-Dashboard.html
+ IIS-Check_<customer>_<date_time>.zip  ──────►  IIS-Check-Dashboard.html
    (one file per scan)                           drag the zips in:
                                                  overview, filters,
                                                  report per customer
 ```
 
-### For the engineer
+### IIS-Check Scanner (for the engineer)
 
-1. Download **IIS-Check-v1.6.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and unzip it on a management server in the customer's domain, for example `C:\Admin\IIS-Check`.
+1. Download **[IIS-Check-Scanner.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip)** and unzip it on a management server in the customer's domain, for example `C:\Admin\IIS-Check-Scanner`.
 2. Double-click **`Start IIS-Check.cmd`**.
 3. Type the customer name, choose **3** (AD + network) or **1** (AD only) and confirm with **Y**.
 4. Send the file in `Results\` to the SOC.
@@ -93,9 +101,9 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 
 **Requirements:** Windows PowerShell 5.1 on the computer you run it from (built into Windows Server 2016 and later), WinRM enabled on the servers (the default), and an account with local administrator rights on them, such as a domain admin. Nothing to install.
 
-### For the SOC
+### IIS-Check Dashboard (for the SOC)
 
-1. Download **IIS-SOC-v1.6.zip** from [Releases](https://github.com/BDSuspiciouS/IIS-Check/releases/latest) and open `IIS-Dashboard.html` in Edge or Chrome.
+1. Download **[IIS-Check-Dashboard.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip)**, unzip it and open `IIS-Check-Dashboard.html` in Edge or Chrome.
 2. Drag one or more result zips onto the page.
 3. Work from the overview: filter by status or customer, fill in which servers are internet-facing, and print a report per customer.
 
@@ -207,14 +215,15 @@ Be honest about what a script can see:
 - Run keys of users who are **not logged on** are not read: that would mean loading their registry hive, which does not fit "read-only".
 - The hash check only looks at files from 1 December onward, at most 3000 per server.
 - HTTP.sys outside IIS: only programs that are **listening at the moment of the scan** are seen. A service that is stopped then is missed. Their own logs are not read, only the IIS and HTTPERR logs.
+- **Tell your SOC before you scan.** The check reads `web.config` files, hashes files, reads the DNS cache and searches the logs. An EDR such as Microsoft Defender can see that as attacker behavior and raise an alert, or even isolate the server. Check the alert before you release the server.
 - KB numbers, build limits, hashes and IPs come from public sources of December 2026. **Check them against MSRC and the NCSC list** before you rely on them.
 - Tested on Windows Server 2022. Not yet tested on 2016, 2019, 2025 and 2012, or on hundreds of servers at once.
 
 ## Repository layout
 
 ```
-field-tool/                the engineer's package (also as a zip under Releases)
-  Start IIS-Check.cmd      double-click to start
+IIS-Check-Scanner/             = IIS-Check-Scanner.zip, for the engineer
+  Start IIS-Check.cmd          double-click to start
   README.txt
   scripts/
     IIS-Check-Menu.ps1           the menu
@@ -222,12 +231,12 @@ field-tool/                the engineer's package (also as a zip under Releases)
     Test-IISVulnerability.ps1    the check on one server
     Merge-IISOverview.ps1        merge overviews
   Examples/servers-example.txt
-soc-dashboard/             the SOC's package
-  IIS-Dashboard.html
-  README-SOC.txt
-docs/                      research, MSP approach, KQL and images
-testlab/                   fake IOCs for a test server
-Build-Package.ps1          builds both release zips
+IIS-Check-Dashboard/           = IIS-Check-Dashboard.zip, for the SOC (plus docs/ as Documentation)
+  IIS-Check-Dashboard.html
+  README.txt
+docs/                          research, MSP approach, KQL and images
+testlab/                       fake IOCs for a test server
+Build-Package.ps1              builds IIS-Check-Scanner.zip and IIS-Check-Dashboard.zip
 ```
 
 ## License
