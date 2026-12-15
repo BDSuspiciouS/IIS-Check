@@ -1,5 +1,5 @@
 @echo off
-rem IIS-Check Scanner - Batikan Dulger - version 1.8.1
+rem IIS-Check Scanner - Batikan Dulger - version 1.8.2
 rem Double-click this file to start the menu.
 title IIS-Check Scanner
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\IIS-Check-Menu.ps1"
