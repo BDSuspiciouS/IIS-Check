@@ -43,7 +43,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.7 - 2026-12-15. Tested in a test lab with a domain, unpatched, patched and
+    Version 1.7.1 - 2026-12-15. Tested in a test lab with a domain, unpatched, patched and
     unreachable servers. Requires WinRM to the servers and an account with local administrator rights.
     Only scan network segments of the customer itself and with the customer's permission.
 #>
@@ -64,6 +64,10 @@ param(
     [switch]$AskConfirmation,
     [string]$Exposure,
     [int]$ThrottleLimit = 64,
+    # A server that has not answered after this many minutes is stopped and reported as 'no answer'
+    [int]$ServerTimeoutMinutes = 20,
+    # Debug mode: timeline per server in the Debug folder of the output (what ran when, how long, errors, where it hung)
+    [switch]$DebugMode,
     [System.Management.Automation.PSCredential]$Credential
 )
 
@@ -120,7 +124,7 @@ function Invoke-PortScan([string[]]$addresses, [int[]]$ports, [int]$waitMs = 800
 $null = New-Item -ItemType Directory -Path $OutputPath -Force
 $startTime = Get-Date
 Write-Host "IIS-Check Scanner - customer: $Customer" -ForegroundColor White
-Write-Host "Script: Batikan Dulger - version 1.7 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
+Write-Host "Script: Batikan Dulger - version 1.7.1 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
 
 # ============================================================
 # STEP 1 - Find servers
@@ -238,7 +242,23 @@ if ($AskConfirmation) {
 # ============================================================
 # STEP 2 - Run the check in parallel
 # ============================================================
+# One check per machine: a cluster name or alias that resolves to the address of a server that is
+# already in the list would only check that same server again
+# Which name is the real server: the name that reverse DNS gives for the address (looked up only for shared addresses)
+$byAddress = @{}
+$skipped = New-Object System.Collections.Generic.List[string]
+$realName = @{}
+foreach ($grp in @($targets | Where-Object Address | Group-Object Address | Where-Object Count -gt 1)) {
+    try { $realName[$grp.Name] = (([Net.Dns]::GetHostEntry($grp.Name).HostName) -split '\.')[0].ToUpperInvariant() } catch { }
+}
+$targets = @(foreach ($t in ($targets | Sort-Object @{ e = { [int]($_.Address -and $realName[$_.Address] -and $realName[$_.Address] -ne (Get-ShortName $_.Key)) } }, @{ e = { [int]($_.Key -match '_|CLUSTER|^CL') } }, Key)) {
+    if ($t.Address -and $byAddress.ContainsKey($t.Address)) { $skipped.Add("$($t.Key) (= $($byAddress[$t.Address]))"); continue }
+    if ($t.Address) { $byAddress[$t.Address] = $t.Key }
+    $t
+})
 Write-Step "Step 2 - Check on $($targets.Count) servers, $ThrottleLimit at a time$(if ($Quick) { ' (quick run, without log scan)' })"
+if ($skipped.Count) { Write-Host "  Same address as another server, checked once (cluster name or alias): $($skipped -join ', ')" -ForegroundColor DarkGray }
+Write-Host "  A server that does not answer within $ServerTimeoutMinutes minutes is stopped and reported without result." -ForegroundColor DarkGray
 # With Kerberos (domain) it has to be a name; an IP address only if there is no name
 $targetNames = @($targets | ForEach-Object { if ($_.Name) { $_.Name } else { $_.Address } })
 $results = New-Object System.Collections.Generic.List[object]
@@ -249,52 +269,127 @@ $color = @{ '0' = 'DarkGray'; '1' = 'Yellow'; '2' = 'Red'; '3' = 'Yellow'; '4' =
 $nameToAddress = @{}
 foreach ($t in $targets) { if ($t.Name -and $t.Address) { $nameToAddress[$t.Name.ToUpperInvariant()] = $t.Address } }
 
-function Invoke-Round([string[]]$computers, [bool]$retryAllowed) {
+$debugFolder = Join-Path $OutputPath 'Debug'
+$debugFile = Join-Path $debugFolder 'Scanner-debug.txt'
+function Add-Debug([string]$text) {
+    if (-not $DebugMode) { return }
+    if (-not (Test-Path $debugFolder)) { $null = New-Item -ItemType Directory -Path $debugFolder -Force }
+    Add-Content -Path $debugFile -Value ("{0}  {1}" -f (Get-Date).ToString('HH:mm:ss'), $text) -Encoding UTF8
+}
+if ($DebugMode) {
+    Write-Host "  Debug mode: timeline per server in $debugFolder" -ForegroundColor Magenta
+    Add-Debug "IIS-Check scanner debug - customer $Customer - $env:COMPUTERNAME - $env:USERDOMAIN\$env:USERNAME - PowerShell $($PSVersionTable.PSVersion)"
+    Add-Debug "Settings: throttle $ThrottleLimit, server timeout $ServerTimeoutMinutes min, quick run $([bool]$Quick), credential $(if ($Credential) { $Credential.UserName } else { 'logged-in account' })"
+    foreach ($t in $targets) { Add-Debug ("Target {0,-20} name {1,-30} address {2}" -f $t.Key, $t.Name, $t.Address) }
+    foreach ($s in $skipped) { Add-Debug "Skipped (same address): $s" }
+}
+function Start-Round([string[]]$computers, [bool]$retryAllowed, [int]$throttle) {
     $params = @{
         ComputerName  = $computers
         FilePath      = $checkScript
-        ArgumentList  = @($Customer, '', [datetime]'2026-12-07', 5, $true, [bool]$Quick)
-        ThrottleLimit = $ThrottleLimit
-        SessionOption = (New-PSSessionOption -OpenTimeout 30000 -OperationTimeout 3600000)
+        ArgumentList  = @($Customer, '', [datetime]'2026-12-07', 5, $true, [bool]$Quick, [string[]]@(), [bool]$DebugMode)
+        ThrottleLimit = $throttle
+        SessionOption = (New-PSSessionOption -OpenTimeout 30000 -OperationTimeout (($ServerTimeoutMinutes + 5) * 60000))
         AsJob         = $true
     }
     if ($Credential) { $params.Credential = $Credential }
-    $job = Invoke-Command @params
-    $reported = @{}
-    $retry = @()
-    do {
-        Start-Sleep -Milliseconds 700
-        foreach ($childJob in $job.ChildJobs) {
-            if ($reported[$childJob.Location]) { continue }
-            if ($childJob.State -eq 'Completed') {
-                foreach ($r in @(Receive-Job $childJob -ErrorAction SilentlyContinue)) {
-                    if (-not $r.Server) { continue }
-                    $results.Add($r)
-                    $line = "  [{0,3}/{1}] {2,-16} {3,-38} {4}" -f ($results.Count + $failed.Count), $targetNames.Count, $r.Server, $r.StatusText, $r.Notes
-                    if ($r.PreliminaryStatus -eq '6') { Write-Host $line -ForegroundColor White -BackgroundColor DarkRed } else { Write-Host $line -ForegroundColor $color[[string]$r.PreliminaryStatus] }
-                }
-                $reported[$childJob.Location] = $true
-            } elseif ($childJob.State -eq 'Failed') {
-                $reason = if ($childJob.JobStateInfo.Reason) { $childJob.JobStateInfo.Reason.Message.Trim() -replace '\s+', ' ' } else { 'unknown error' }
-                $address = $nameToAddress[$childJob.Location.ToUpperInvariant()]
-                if ($retryAllowed -and $address) {
-                    $retry += $address
-                    Write-Host ("        {0,-16} failed by name, trying again via {1}" -f (Get-ShortName $childJob.Location), $address) -ForegroundColor DarkGray
-                } else {
-                    $failed.Add([pscustomobject]@{ Customer = $Customer; Server = (Get-ShortName $childJob.Location); Error = $reason })
-                    Write-Host ("  [{0,3}/{1}] {2,-16} NO RESULT: {3}" -f ($results.Count + $failed.Count), $targetNames.Count, (Get-ShortName $childJob.Location), ($reason.Substring(0, [math]::Min(110, $reason.Length)))) -ForegroundColor Yellow
-                }
-                $reported[$childJob.Location] = $true
-            }
-        }
-    } while ($job.State -eq 'Running' -or $reported.Count -lt $job.ChildJobs.Count)
-    Remove-Job $job -Force
-    , $retry
+    Add-Debug "Round started ($(if ($retryAllowed) { 'by name' } else { 'retry via IP address' }), throttle $throttle): $($computers.Count) server(s)"
+    [pscustomobject]@{ Job = (Invoke-Command @params); Retry = $retryAllowed }
+}
+# Last step the check script reported (Write-Information 'IISCHECK-STEP ...'), to see where a server hangs
+function Get-LastStep($childJob) {
+    $last = @($childJob.Information | Where-Object { "$($_.MessageData)" -like 'IISCHECK-STEP *' } | Select-Object -Last 1)
+    if ($last.Count) { "$($last[0].MessageData)".Substring(14) } else { 'not started' }
+}
+function Add-Failed([string]$location, [string]$reason) {
+    Add-Debug "$(Get-ShortName $location): NO RESULT - $reason"
+    $failed.Add([pscustomobject]@{ Customer = $Customer; Server = (Get-ShortName $location); Error = $reason })
+    Write-Host ("  [{0,3}/{1}] {2,-16} NO RESULT: {3}" -f ($results.Count + $failed.Count), $targetNames.Count, (Get-ShortName $location), ($reason.Substring(0, [math]::Min(110, $reason.Length)))) -ForegroundColor Yellow
 }
 
 if ($targetNames.Count) {
-    $retry = Invoke-Round $targetNames $true
-    if ($retry.Count) { $null = Invoke-Round $retry $false }
+    # Retries via IP address start straight away, next to the first round: one slow server must not hold them up
+    $rounds = New-Object System.Collections.Generic.List[object]
+    $rounds.Add((Start-Round $targetNames $true $ThrottleLimit))
+    $reported = @{}
+    $started = @{}
+    $lastWaitNote = Get-Date
+    $lastDebugNote = Get-Date
+    $lastState = @{}
+    do {
+        Start-Sleep -Milliseconds 700
+        $retryNow = @()
+        $waiting = @()
+        $queued = 0
+        # not @($rounds): that gives 'Argument types do not match' in PS 5.1
+        foreach ($round in $rounds.ToArray()) {
+            foreach ($childJob in $round.Job.ChildJobs) {
+                $key = "$($round.Job.Id)|$($childJob.Location)"
+                if ($reported[$key]) { continue }
+                $state = [string]$childJob.State
+                if ($DebugMode -and $lastState[$key] -ne $state) {
+                    $since = if ($started[$key]) { " after {0:N0} s" -f ((Get-Date) - $started[$key]).TotalSeconds } else { '' }
+                    Add-Debug ("{0,-20} {1} -> {2}{3}" -f $childJob.Location, $(if ($lastState[$key]) { $lastState[$key] } else { 'new' }), $state, $(if ($state -ne 'Running') { $since } else { '' }))
+                    $lastState[$key] = $state
+                }
+                if ($state -eq 'Completed') {
+                    foreach ($r in @(Receive-Job $childJob -ErrorAction SilentlyContinue)) {
+                        if (-not $r.Server) { continue }
+                        $results.Add($r)
+                        if ($DebugMode -and $r.DebugLog) { Set-Content -Path (Join-Path $debugFolder "$($r.Server)_debug.txt") -Value $r.DebugLog -Encoding UTF8 }
+                        $line = "  [{0,3}/{1}] {2,-16} {3,-38} {4}" -f ($results.Count + $failed.Count), $targetNames.Count, $r.Server, $r.StatusText, $r.Notes
+                        if ($r.PreliminaryStatus -eq '6') { Write-Host $line -ForegroundColor White -BackgroundColor DarkRed } else { Write-Host $line -ForegroundColor $color[[string]$r.PreliminaryStatus] }
+                    }
+                    $reported[$key] = $true
+                } elseif ($state -in 'Failed', 'Stopped') {
+                    $reason = if ($childJob.JobStateInfo.Reason) { $childJob.JobStateInfo.Reason.Message.Trim() -replace '\s+', ' ' } else { 'unknown error' }
+                    $address = $nameToAddress[$childJob.Location.ToUpperInvariant()]
+                    if ($round.Retry -and $address) {
+                        $retryNow += $address
+                        Write-Host ("        {0,-16} failed by name, trying again via {1} ({2})" -f (Get-ShortName $childJob.Location), $address, ($reason.Substring(0, [math]::Min(80, $reason.Length)))) -ForegroundColor DarkGray
+                    } else {
+                        Add-Failed $childJob.Location $reason
+                    }
+                    $reported[$key] = $true
+                } elseif ($state -eq 'NotStarted') {
+                    $queued++
+                }
+                if (-not $reported[$key] -and $state -eq 'Running') {
+                    if (-not $started[$key]) { $started[$key] = Get-Date }
+                    $minutes = ((Get-Date) - $started[$key]).TotalMinutes
+                    if ($minutes -ge $ServerTimeoutMinutes) {
+                        $step = Get-LastStep $childJob
+                        if ($DebugMode) {
+                            # Timeline of the hung server: every step it reported, with the time
+                            $steps = @($childJob.Information | Where-Object { "$($_.MessageData)" -like 'IISCHECK-STEP *' } |
+                                ForEach-Object { "{0}  {1}" -f $_.TimeGenerated.ToString('HH:mm:ss'), "$($_.MessageData)".Substring(14) })
+                            Set-Content -Path (Join-Path $debugFolder "$(Get-ShortName $childJob.Location)_debug.txt") -Encoding UTF8 -Value (
+                                @("No answer within $ServerTimeoutMinutes minutes; started $($started[$key].ToString('HH:mm:ss')), stopped $((Get-Date).ToString('HH:mm:ss'))", 'Steps reported (the last one is where it hung):') + $steps)
+                        }
+                        try { $childJob.StopJob() } catch { }
+                        Add-Failed $childJob.Location "No answer within $ServerTimeoutMinutes minutes, stopped at step $step"
+                        $reported[$key] = $true
+                    } else {
+                        $waiting += "{0} ({1:N0} min, step {2})" -f (Get-ShortName $childJob.Location), $minutes, ((Get-LastStep $childJob) -split ' ')[0]
+                    }
+                }
+            }
+        }
+        if ($DebugMode -and $waiting.Count -and ((Get-Date) - $lastDebugNote).TotalMinutes -ge 1) {
+            Add-Debug ("Running ({0}, {1} queued): {2}" -f $waiting.Count, $queued, ($waiting -join ', '))
+            $lastDebugNote = Get-Date
+        }
+        if ($retryNow.Count) { $rounds.Add((Start-Round $retryNow $false ([math]::Min($ThrottleLimit, 16)))) }
+        # Last servers: show which ones are still running, so a long wait does not look like a hang
+        if ($waiting.Count -and -not $queued -and $waiting.Count -le 10 -and ((Get-Date) - $lastWaitNote).TotalMinutes -ge 1) {
+            Write-Host ("        still waiting on: {0}" -f ($waiting -join ', ')) -ForegroundColor DarkGray
+            $lastWaitNote = Get-Date
+        }
+        $open = 0
+        foreach ($round in $rounds) { foreach ($childJob in $round.Job.ChildJobs) { if (-not $reported["$($round.Job.Id)|$($childJob.Location)"]) { $open++ } } }
+    } while ($open -gt 0 -or $retryNow.Count)
+    foreach ($round in $rounds) { Remove-Job $round.Job -Force -ErrorAction SilentlyContinue }
+    Add-Debug "All servers done: $($results.Count) result(s), $($failed.Count) without result"
 }
 
 # ============================================================
@@ -305,7 +400,7 @@ $timeStamp = Get-Date -Format 'yyyyMMddHHmm'
 $safeCustomer = $Customer -replace '[^\w\-]', '_'
 foreach ($r in $results) {
     if ($r.LogSample) { Set-Content (Join-Path $OutputPath "$($r.Server)_loghits.txt") $r.LogSample -Encoding UTF8 }
-    $r | Select-Object * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName, LogSample |
+    $r | Select-Object * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName, LogSample, DebugLog |
         Export-Csv (Join-Path $OutputPath ("{0}_{1}_{2}.csv" -f $safeCustomer, $r.Server, $timeStamp)) -Delimiter ';' -NoTypeInformation -Encoding UTF8
 }
 

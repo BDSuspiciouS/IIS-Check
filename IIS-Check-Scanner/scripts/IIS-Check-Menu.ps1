@@ -11,7 +11,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.7 - 2026-12-15
+    Version 1.7.1 - 2026-12-15
 #>
 [CmdletBinding()]
 param(
@@ -19,11 +19,15 @@ param(
     [string]$Action,
     [string]$Customer,
     # Optional: start right away with this account (for example from your own start script)
-    [System.Management.Automation.PSCredential]$Credential
+    [System.Management.Automation.PSCredential]$Credential,
+    # Start with debug mode on (also: D in the menu)
+    [switch]$DebugMode
 )
 
 $ErrorActionPreference = 'Stop'
-$ToolVersion = '1.7'
+$ToolVersion = '1.7.1'
+# Debug mode is per session (not saved): extra timeline per server in the result file
+$Script:DebugOn = [bool]$DebugMode
 $ScriptFolder = $PSScriptRoot
 $PackageFolder = Split-Path $ScriptFolder -Parent
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
@@ -177,6 +181,7 @@ function Invoke-Scan([hashtable]$source, [string]$scanType, [string]$rangeText =
     $p = @{ Customer = $Settings.Customer; OutputPath = $run; CreateOverview = $true; AskConfirmation = $true }
     foreach ($k in $source.Keys) { $p[$k] = $source[$k] }
     if ($Settings.Quick) { $p.Quick = $true }
+    if ($Script:DebugOn) { $p.DebugMode = $true }
     if ($Script:Account) { $p.Credential = $Script:Account }
 
     Clear-Host
@@ -254,7 +259,7 @@ function Start-LocalCheck {
         Write-Host ''
         Write-Host '  Checking this computer needs administrator rights.' -ForegroundColor Yellow
         if (Read-YesNo 'Restart as administrator (Windows will ask for confirmation)?') {
-            $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Action Local -Customer `"$($Settings.Customer)`""
+            $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Action Local -Customer `"$($Settings.Customer)`"$(if ($Script:DebugOn) { ' -DebugMode' })"
             try { Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments } catch { Write-Host '  Cancelled.' -ForegroundColor Yellow; Start-Sleep 2 }
         }
         return
@@ -267,7 +272,7 @@ function Start-LocalCheck {
     Write-Host '  This can take a few minutes if there are many IIS logs.' -ForegroundColor DarkGray
     try { Start-Transcript -Path (Join-Path $run 'log.txt') | Out-Null } catch { }
     try {
-        & (Join-Path $ScriptFolder 'Test-IISVulnerability.ps1') -Customer $Settings.Customer -OutputPath $run -Quick:([bool]$Settings.Quick) | Write-Host
+        & (Join-Path $ScriptFolder 'Test-IISVulnerability.ps1') -Customer $Settings.Customer -OutputPath $run -Quick:([bool]$Settings.Quick) -DebugMode $Script:DebugOn | Write-Host
         $csv = Get-ChildItem $run -Filter '*.csv' | Select-Object -First 1
         if ($csv) {
             $r = Import-Csv $csv.FullName -Delimiter ';' -Encoding UTF8
@@ -317,6 +322,13 @@ function Show-Help {
     Skips searching the IIS logs: much faster in large environments, but it can miss
     possible attack attempts. Only use it if the SOC asks for it.
 
+  DEBUG MODE (D)
+    For when a scan hangs or takes very long. The result file then gets a folder Debug with:
+    Scanner-debug.txt (when every server started, finished, failed or was stopped) and one
+    file per server (how long every step took, memory, skipped errors, the log files read).
+    A server that does not answer within 20 minutes is always stopped; with debug mode on you
+    also see at which step it hung. Send the result file to the SOC as usual.
+
   COLORS DURING THE SCAN
     Red/white = action needed now (IOC hit or vulnerable). Yellow = attention. Green/gray = fine.
     On an IOC hit: call the SOC right away, do not wait for the result file.
@@ -354,6 +366,7 @@ while ($true) {
     Write-Host '   Customer     : ' -NoNewline; Write-Host $Settings.Customer -ForegroundColor Green
     Write-Host ('   Account      : ' + $accountText)
     if ($Settings.Quick) { Write-Host '   Quick run    : ON (IIS logs are not searched)' -ForegroundColor Yellow }
+    if ($Script:DebugOn) { Write-Host '   Debug mode   : ON (timeline per server in the result file, folder Debug)' -ForegroundColor Magenta }
     Write-Line
     Write-Host '   CHECK SERVERS' -ForegroundColor Cyan
     Write-Host '    1  Active Directory        all active Windows servers from AD'
@@ -366,7 +379,7 @@ while ($true) {
     Write-Host '    O  View the overview of the last run'
     Write-Host '   OTHER' -ForegroundColor Cyan
     Write-Host '    C  Change customer name   A  Another account   F  Quick run on/off'
-    Write-Host '    H  Help                   Q  Quit'
+    Write-Host '    D  Debug mode on/off      H  Help                   Q  Quit'
     Write-Line
     $choice = (Read-Host '   Choice').Trim().ToUpperInvariant()
     try {
@@ -389,6 +402,7 @@ while ($true) {
                 else { try { $Script:Account = Get-Credential -Message 'Account with administrator rights on the servers (DOMAIN\user)' } catch { } }
             }
             'F' { $Settings.Quick = -not $Settings.Quick; Save-Settings }
+            'D' { $Script:DebugOn = -not $Script:DebugOn }
             'H' { Show-Help }
             'Q' { exit 0 }
             ''  { }
