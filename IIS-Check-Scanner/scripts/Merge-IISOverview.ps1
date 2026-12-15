@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.8 - 2026-12-15. Only reads the input; only writes in the output folder.
+    Version 1.8.1 - 2026-12-15. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -36,29 +36,51 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Plain names, the same as in the IIS-Check Dashboard
 $statusName = @{
-    0 = '0 - Not applicable'
-    1 = '1 - Unknown'
-    2 = '2 - Vulnerable'
-    3 = '3 - Reboot missing'
-    4 = '4 - Cannot be patched (2012)'
-    5 = '5 - Assume breach'
-    6 = '6 - IOC hit'
-    7 = '7 - Done / on time'
+    0 = 'Not affected'
+    1 = 'Not checked'
+    2 = 'Update missing'
+    3 = 'Restart needed'
+    4 = 'Windows 2012, no update'
+    5 = 'Updated late'
+    6 = 'Signs of hacking'
+    7 = 'Done'
 }
-# Severity to determine the worst status per customer (higher = worse)
-$severity = @{ 6 = 8; 2 = 7; 4 = 6; 5 = 5; 1 = 4; 3 = 3; 7 = 1; 0 = 0 }
+# Severity to sort (higher = more urgent)
+$severity = @{ 6 = 8; 2 = 7; 4 = 6; 3 = 5; 5 = 4; 1 = 3; 7 = 1; 0 = 0 }
+$order = 6, 2, 4, 3, 5, 1, 7, 0
+# Group: now = do now, check = look into, ok = nothing to do
+$group = @{ 6 = 'now'; 2 = 'now'; 4 = 'now'; 3 = 'now'; 5 = 'check'; 1 = 'check'; 7 = 'ok'; 0 = 'ok' }
+$meaning = @{
+    6 = 'The check found traces that attackers leave behind: files, scheduled tasks, accounts or requests in the web logs.'
+    2 = 'A security update for these vulnerabilities is not installed. The server can be attacked right now.'
+    4 = 'Windows Server 2012 with a website on it. There is no update for these vulnerabilities for this Windows version.'
+    3 = 'The update is installed, but it only works after a restart. Until then the server is still vulnerable.'
+    5 = 'The update was installed only after attacks had started. If the server could be reached from the internet before that, someone may have got in.'
+    1 = 'The scanner got no result from this server, so we do not know whether it is safe.'
+    7 = 'Updated in time and restarted, or updated late but not reachable from the internet.'
+    0 = 'There is no IIS website with ASP.NET on this server, so these vulnerabilities do not apply.'
+}
 $action = @{
-    0 = 'None (record the HTTP/2 status)'
-    1 = 'Run the script or track down the server; counts as red'
-    2 = 'Patch + reboot today; take it off the internet until then'
-    3 = 'Reboot today'
-    4 = 'Isolate today; phase-out plan'
-    5 = 'Investigate following the NCSC decision tree; then replace keys and passwords'
-    6 = 'To the technical lead within 1 hour; consider isolating'
-    7 = 'Record evidence; review log attempts if present'
+    6 = 'Call the SOC now. Do not clean up or restart the server yourself.'
+    2 = 'Install the December updates today and restart. Until then, keep it off the internet.'
+    4 = 'Take it off the internet today (or switch the website off) and plan to replace it.'
+    3 = 'Restart the server today.'
+    5 = 'The SOC asks whether it can be reached from the internet. No: done. Yes or not sure: the SOC checks it for a break-in.'
+    1 = 'Find out why (switched off, firewall, WinRM off) and check it again, for example with option 5 on the server itself.'
+    7 = 'Nothing.'
+    0 = 'Nothing.'
 }
-
+function Get-PlainError([string]$e) {
+    if ($e -match 'No answer within') { $s = if ($e -match 'stopped at step (.+)$') { " (at step $($Matches[1]))" } else { '' }; return "The check took too long and was stopped$s" }
+    if ($e -match 'TrustedHosts|Kerberos') { return 'Could not log on: the name is not known to Kerberos and logging on via the IP address is not allowed' }
+    if ($e -match 'Access is denied|Access denied') { return 'No access: the account is not an administrator on this server' }
+    if ($e -match 'cannot be resolved|DNS') { return 'Name not found in DNS' }
+    if ($e -match 'WinRM|cannot connect|5985') { return 'Could not connect (WinRM off, firewall, or not Windows)' }
+    if (-not $e) { return 'No result' }
+    if ($e.Length -gt 140) { $e.Substring(0, 140) + '...' } else { $e }
+}
 function Get-Key($customerName, $serverName) { ('{0}|{1}' -f $customerName, $serverName).ToUpperInvariant() }
 
 # ---- Read input ---------------------------------------------------------
@@ -77,6 +99,11 @@ foreach ($u in $results) {
     }
 }
 
+$unreachable = @{}
+foreach ($f in ($csvFiles | Where-Object Name -eq 'Unreachable.csv' | Sort-Object LastWriteTime)) {
+    foreach ($x in @(Import-Csv -Path $f.FullName -Delimiter ';' -Encoding UTF8)) { if ($x.Server) { $unreachable[(Get-Key $x.Customer $x.Server)] = $x.Error } }
+}
+
 $exposureMap = @{}
 if ($Exposure) {
     foreach ($e in (Import-Csv -Path $Exposure -Delimiter ';' -Encoding UTF8)) { $exposureMap[(Get-Key $e.Customer $e.Server)] = $e }
@@ -93,22 +120,47 @@ foreach ($key in $latest.Keys) {
     $remarks = New-Object System.Collections.Generic.List[string]
 
     if ($s -eq 5 -and $public -eq 'No') {
-        $s = 7; $remarks.Add('Patched late but not reachable from the internet: check the logs (NCSC)')
+        $s = 7; $remarks.Add('Updated after the deadline, but not reachable from the internet: no further action needed.')
     }
     if ($s -eq 7 -and $u.OnTime -ne 'Yes' -and $public -ne 'No') { $s = 5 }
-    if ($s -in 5, 6 -and $dmz -ne 'Yes') { $remarks.Add('Not (certainly) in a DMZ: assume lateral movement') }
-    if ([int]$u.LogAttempts -gt 0) { $remarks.Add("$($u.LogAttempts) attempts in logs ($($u.LogFirst) - $($u.LogLast))$(if ($u.LogKinds) { ": $($u.LogKinds)" })") }
-    if ([int]$u.LogOther -gt 0) { $remarks.Add("$($u.LogOther) other log lines, not counted as attempts (usually a vulnerability scanner)") }
-    if ($u.LogScanComplete -eq 'No') { $remarks.Add('Log scan incomplete (limit)') }
-    if ([int]$u.MachineKeyExplicit -gt 0 -and $s -in 5, 6) { $remarks.Add('Explicit machineKey: replace it') }
-    if ($u.AppPoolsLocalSystem) { $remarks.Add('App pool as LocalSystem') }
-    if ($u.DefenderPresent -ne 'Yes') { $remarks.Add('No Defender seen: check other EDR') }
-
+    $iocs = @("$($u.IOCDetails)" -split ' \| ' | Where-Object { $_ })
+    $late = (@($(if ($u.DotNetInstalled) { ".NET update installed $(([string]$u.DotNetInstalled).Substring(0, [Math]::Min(10, ([string]$u.DotNetInstalled).Length)))" }), $(if ($u.OobInstalled) { "Windows update installed $(([string]$u.OobInstalled).Substring(0, [Math]::Min(10, ([string]$u.OobInstalled).Length)))" })) | Where-Object { $_ }) -join ', '
+    $summary = switch ($s) {
+        6 { "$(if ($u.IOCCount) { $u.IOCCount } else { $iocs.Count }) trace(s) of hacking found" }
+        2 {
+            $miss = @()
+            if ("$($u.StatusText)" -match 'HTTP\.sys without IIS') { $miss += 'Windows update of 8 December missing' }
+            else {
+                if ($u.DotNetOK -eq 'No') { $miss += '.NET update of 8 December missing' }
+                if ($u.OobOK -eq 'No') { $miss += 'Windows update of 10 December missing' }
+            }
+            if ($miss) { $miss -join ', ' } else { 'Security update missing' }
+        }
+        4 { 'Windows Server 2012: no update available' }
+        3 { 'Update installed, waiting for a restart' }
+        5 { if ($late) { "Updated late ($late)" } else { 'Not certain the update was installed in time' } }
+        7 { if ($u.OnTime -eq 'Yes') { 'Updated in time' } else { 'Updated late, but not reachable from the internet' } }
+        default { 'No IIS website with ASP.NET' }
+    }
+    if ($s -eq 6) { foreach ($i in ($iocs | Select-Object -First 3)) { $remarks.Add("Found: $i") } }
+    if ($s -eq 2 -and $u.HttpSysOtherApps -and "$($u.StatusText)" -match 'HTTP\.sys without IIS') { $remarks.Add("No IIS, but $($u.HttpSysOtherApps) uses the Windows web component HTTP.sys, which can be attacked until the update is installed.") }
+    if ($s -eq 5) { $remarks.Add($(if ($public -eq 'Unknown') { 'Not known yet whether it can be reached from the internet, so we assume it can.' } else { 'Can be reached from the internet.' })) }
+    $ok = $group[$s] -eq 'ok'
+    if ([int]$u.LogAttempts -gt 0) {
+        if ($ok) { $remarks.Add("$($u.LogAttempts) suspicious request(s) in the web logs. Not a problem on its own, because this server is not vulnerable.") }
+        else { $remarks.Add("$($u.LogAttempts) attack attempt(s) in the web logs ($($u.LogFirst) to $($u.LogLast)).") }
+    }
+    if ($s -in 5, 6 -and $dmz -ne 'Yes' -and $public -ne 'No') { $remarks.Add('Not in a separate network zone (DMZ): after a break-in, other servers in the network may be at risk too.') }
+    if ([int]$u.MachineKeyExplicit -gt 0 -and $s -in 5, 6) { $remarks.Add('The website uses a fixed key (machineKey): have it replaced after the check.') }
+    if ($u.AppPoolsLocalSystem -and -not $ok) { $remarks.Add('The website runs with full system rights (LocalSystem): a break-in gives full control of the server.') }
+    if ($u.DefenderPresent -and $u.DefenderPresent -ne 'Yes' -and -not $ok) { $remarks.Add('No Microsoft Defender found: make sure another virus scanner or EDR is running.') }
+    if ($u.LogScanComplete -eq 'No' -and $s -in 2, 5, 6) { $remarks.Add('The web logs were not fully searched.') }
     $servers.Add([pscustomobject][ordered]@{
         Customer          = $u.Customer
         Server            = $u.Server
         Status            = $s
         StatusText        = $statusName[$s]
+        WhatIsGoingOn     = $summary
         Action            = $action[$s]
         Public            = $public
         ReachableUntil    = if ($e) { $e.ReachableUntil } else { '' }
@@ -151,20 +203,36 @@ if ($expected.Count) {
     foreach ($v in $expected) {
         if (-not $latest.ContainsKey((Get-Key $v.Customer $v.Server))) {
             $servers.Add([pscustomobject][ordered]@{
-                Customer = $v.Customer; Server = $v.Server; Status = 1; StatusText = $statusName[1]; Action = $action[1]
+                Customer = $v.Customer; Server = $v.Server; Status = 1; StatusText = $statusName[1]; WhatIsGoingOn = (Get-PlainError $unreachable[(Get-Key $v.Customer $v.Server)]); Action = $action[1]
                 Public = ''; ReachableUntil = ''; DMZ = ''; OS = ''; Products = ''; DotNetOK = ''; OobOK = ''
                 RebootAfterPatch = ''; OnTime = ''; LastReboot = ''; IOCCount = ''; IOCDetails = ''
-                LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = 'No script result'; ScriptNotes = ''; CheckedAt = ''
+                LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = ''; ScriptNotes = ''; CheckedAt = ''
             })
         }
     }
 }
 
+# Servers the scanner could not check (Unreachable.csv), also without a server list
+$have = @{}; foreach ($x in $servers) { $have[(Get-Key $x.Customer $x.Server)] = $true }
+foreach ($k in @($unreachable.Keys)) {
+    if ($have.ContainsKey($k)) { continue }
+    $cust, $srv = $k -split '\|', 2
+    $orig = @($csvFiles | Where-Object Name -eq 'Unreachable.csv' | ForEach-Object { Import-Csv -Path $_.FullName -Delimiter ';' -Encoding UTF8 } | Where-Object { (Get-Key $_.Customer $_.Server) -eq $k } | Select-Object -First 1)
+    if ($orig) { $cust = $orig[0].Customer; $srv = $orig[0].Server }
+    $servers.Add([pscustomobject][ordered]@{
+        Customer = $cust; Server = $srv; Status = 1; StatusText = $statusName[1]; WhatIsGoingOn = (Get-PlainError $unreachable[$k]); Action = $action[1]
+        Public = ''; ReachableUntil = ''; DMZ = ''; OS = ''; Products = ''; DotNetOK = ''; OobOK = ''
+        RebootAfterPatch = ''; OnTime = ''; LastReboot = ''; IOCCount = ''; IOCDetails = ''
+        LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = ''; ScriptNotes = ''; CheckedAt = ''
+    })
+}
 # ---- Per customer -----------------------------------------------------------
 $customers = foreach ($g in ($servers | Group-Object Customer)) {
     $worst = ($g.Group | Sort-Object { $severity[[int]$_.Status] } -Descending | Select-Object -First 1).Status
-    $row = [ordered]@{ Customer = $g.Name; Servers = $g.Count; Worst = $statusName[[int]$worst]; Severity = $severity[[int]$worst] }
-    foreach ($n in 6, 5, 2, 4, 3, 1, 7, 0) { $row["S$n"] = @($g.Group | Where-Object { [int]$_.Status -eq $n }).Count }
+    $now = @($g.Group | Where-Object { $group[[int]$_.Status] -eq 'now' }).Count
+    $chk = @($g.Group | Where-Object { $group[[int]$_.Status] -eq 'check' }).Count
+    $row = [ordered]@{ Customer = $g.Name; Servers = $g.Count; DoNow = $now; LookInto = $chk; NothingToDo = $g.Count - $now - $chk; Severity = $severity[[int]$worst] }
+    foreach ($n in $order) { $row[$statusName[$n]] = @($g.Group | Where-Object { [int]$_.Status -eq $n }).Count }
     [pscustomobject]$row
 }
 $customers = @($customers | Sort-Object @{ e = 'Severity'; Descending = $true }, Customer)
@@ -178,52 +246,73 @@ $servers | Sort-Object Customer, Server | Export-Csv (Join-Path $OutputPath 'Ove
 $customers | Select-Object * -ExcludeProperty Severity | Export-Csv (Join-Path $OutputPath 'Overview_customers.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
 $today | Export-Csv (Join-Path $OutputPath 'Today.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
 
-# HTML overview
+# HTML overview, in plain words (same names and groups as the IIS-Check Dashboard)
 function Format-Html($text) { [System.Net.WebUtility]::HtmlEncode([string]$text) }
-$color = @{ 6 = '#7f1d1d'; 5 = '#b91c1c'; 2 = '#dc2626'; 4 = '#c2410c'; 3 = '#d97706'; 1 = '#6b7280'; 7 = '#15803d'; 0 = '#9ca3af' }
+$color = @{ 6 = '#dc3c3d'; 2 = '#f18a59'; 4 = '#f18a59'; 5 = '#f18a59'; 3 = '#fbb315'; 1 = '#fbb315'; 7 = '#0aac23'; 0 = '#9aa0a6' }
+$icon = @{ 6 = '!'; 2 = '!'; 4 = '!'; 3 = '&#8635;'; 5 = '?'; 1 = '?'; 7 = '&#10003;'; 0 = '&#8211;' }
 $total = @{}; foreach ($n in 0..7) { $total[$n] = @($servers | Where-Object { [int]$_.Status -eq $n }).Count }
+function Get-Dot([int]$n) { $ink = if ($n -in 1, 3) { '#191919' } else { '#fff' }; "<span class='dot' style='background:$($color[$n]);color:$ink'>$($icon[$n])</span>" }
+function Get-Summary($list) {
+    $list = @($list); $now = @($list | Where-Object { $group[[int]$_.Status] -eq 'now' }).Count; $chk = @($list | Where-Object { $group[[int]$_.Status] -eq 'check' }).Count
+    $parts = @(); if ($now) { $parts += "<b class='t-now'>$now need$(if ($now -eq 1) { 's' }) action now</b>" }; if ($chk) { $parts += "<b class='t-check'>$chk need$(if ($chk -eq 1) { 's' }) a look</b>" }
+    $okN = $list.Count - $now - $chk; $parts += "$okN $(if ($okN -eq 1) { 'is' } else { 'are' }) fine"
+    "$($list.Count) server$(if ($list.Count -ne 1) { 's' }) checked: $($parts -join ', ')."
+}
+$groups = @(
+    @{ Key = 'now'; Title = 'Do now'; Sub = 'These servers can be attacked right now, or show signs of hacking.' },
+    @{ Key = 'check'; Title = 'Look into'; Sub = 'Not urgent today, but each of these needs an answer or a second look.' }
+)
+$multi = $customers.Count -gt 1
 
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.Append(@"
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>IIS-Check overview</title>
 <style>
-body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#111;background:#fafafa}
-h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:28px 0 8px}
-.sub{color:#555;font-size:13px;margin-bottom:16px}
-.tiles{display:flex;flex-wrap:wrap;gap:8px}
-.tile{background:#fff;border:1px solid #ddd;border-left:6px solid;padding:8px 12px;min-width:150px}
-.tile b{font-size:22px;display:block}
-table{border-collapse:collapse;background:#fff;font-size:13px;width:100%}
-th,td{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}
-th{background:#f1f1f1;position:sticky;top:0}
-.st{color:#fff;padding:1px 6px;border-radius:3px;white-space:nowrap}
-td.n{text-align:right}
+body{font:14px/1.5 "Segoe UI",Arial,sans-serif;margin:28px;color:#191919;background:#f4f5f7;max-width:1200px}
+h1{font-size:21px;margin:0} h2{font-size:17px;margin:28px 0 2px} h3{font-size:14px;margin:4px 0}
+.sub{color:#666;font-size:13px;margin:2px 0 14px} .small{color:#666;font-size:12px;font-weight:400}
+.lead{font-size:16px;margin:6px 0} .t-now{color:#c62828} .t-check{color:#b45309}
+.card{background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:12px 16px;margin:10px 0}
+.dot{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:11px;font-weight:700;margin-right:6px;vertical-align:-3px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e3e5e8;vertical-align:top}
+th{font-size:11px;color:#666} td ul{margin:4px 0 0 18px;padding:0} .legend td{border:0;padding:3px 8px}
 </style></head><body>
-<h1>IIS vulnerabilities December 2026 - overview</h1>
-<div class="sub">NemesIIS (CVE-2026-142748), iis2bleed (CVE-2026-145705), CVE-2026-105519.
-Created $(Format-Html ((Get-Date).ToString('yyyy-MM-dd HH:mm'))) from $($latest.Count) script results; $($servers.Count) servers at $($customers.Count) customers.</div>
-<div class="tiles">
+<h1>IIS security check - overview</h1>
+<div class="sub">Vulnerabilities in Microsoft IIS and ASP.NET from December 2026 (NemesIIS, iis2bleed, CVE-2026-105519) &middot; created $(Format-Html ((Get-Date).ToString('yyyy-MM-dd HH:mm')))</div>
+<div class="card"><p class="lead">$(Get-Summary $servers.ToArray())</p><p class="small">The SOC fills in which servers can be reached from the internet in the IIS-Check Dashboard. Until then, "Updated late" assumes they can.</p></div>
 "@)
-foreach ($n in 6, 5, 2, 4, 3, 1, 7, 0) {
-    [void]$sb.Append("<div class='tile' style='border-left-color:$($color[$n])'><b>$($total[$n])</b>$(Format-Html $statusName[$n])</div>")
+if ($multi) {
+    [void]$sb.Append("<h2>Per customer</h2><div class='card'><table><tr><th>Customer</th><th>In short</th></tr>")
+    foreach ($c in $customers) { [void]$sb.Append("<tr><td><b>$(Format-Html $c.Customer)</b></td><td>$(Get-Summary ($servers | Where-Object Customer -eq $c.Customer))</td></tr>") }
+    [void]$sb.Append('</table></div>')
 }
-[void]$sb.Append("</div><h2>Per customer (worst status first)</h2><table><tr><th>Customer</th><th>Servers</th><th>Worst status</th>")
-foreach ($n in 6, 5, 2, 4, 3, 1, 7, 0) { [void]$sb.Append("<th>$n</th>") }
-[void]$sb.Append('</tr>')
-foreach ($c in $customers) {
-    $sn = [int]($c.Worst.Substring(0, 1))
-    [void]$sb.Append("<tr><td>$(Format-Html $c.Customer)</td><td class='n'>$($c.Servers)</td><td><span class='st' style='background:$($color[$sn])'>$(Format-Html $c.Worst)</span></td>")
-    foreach ($n in 6, 5, 2, 4, 3, 1, 7, 0) { $w = $c."S$n"; [void]$sb.Append("<td class='n'>$(if ($w -gt 0) { $w } else { '' })</td>") }
-    [void]$sb.Append('</tr>')
+foreach ($G in $groups) {
+    $items = @($servers | Where-Object { $group[[int]$_.Status] -eq $G.Key })
+    if (-not $items.Count) { continue }
+    [void]$sb.Append("<h2>$($G.Title) <span class='small'>($($items.Count) server$(if ($items.Count -ne 1) { 's' }))</span></h2><p class='small'>$($G.Sub)</p>")
+    foreach ($n in ($order | Where-Object { $group[$_] -eq $G.Key })) {
+        $rows = @($items | Where-Object { [int]$_.Status -eq $n } | Sort-Object Customer, Server)
+        if (-not $rows.Count) { continue }
+        [void]$sb.Append("<div class='card'><h3>$(Get-Dot $n)$(Format-Html $statusName[$n]) <span class='small'>($($rows.Count))</span></h3><p><b>What it means:</b> $(Format-Html $meaning[$n])<br><b>What to do:</b> $(Format-Html $action[$n])</p><table><tr>$(if ($multi) { '<th>Customer</th>' })<th style='width:200px'>Server</th><th>Details</th></tr>")
+        foreach ($v in $rows) {
+            $why = @("$($v.Remarks)" -split ' \| ' | Where-Object { $_ })
+            $list = if ($why) { '<ul>' + (($why | ForEach-Object { "<li>$(Format-Html $_)</li>" }) -join '') + '</ul>' } else { '' }
+            [void]$sb.Append("<tr>$(if ($multi) { "<td>$(Format-Html $v.Customer)</td>" })<td><b>$(Format-Html $v.Server)</b><div class='small'>$(Format-Html ("$($v.OS)" -replace '^Microsoft ' -replace '^Windows Server','Server'))</div></td><td>$(Format-Html $v.WhatIsGoingOn)$list</td></tr>")
+        }
+        [void]$sb.Append('</table></div>')
+    }
 }
-[void]$sb.Append("</table><h2>What has to happen today ($($today.Count) servers)</h2><table><tr><th>Status</th><th>Customer</th><th>Server</th><th>Action</th><th>Public</th><th>Products</th><th>IOCs</th><th>Remarks</th></tr>")
-foreach ($v in $today) {
-    $sn = [int]$v.Status
-    [void]$sb.Append("<tr><td><span class='st' style='background:$($color[$sn])'>$(Format-Html $v.StatusText)</span></td><td>$(Format-Html $v.Customer)</td><td>$(Format-Html $v.Server)</td><td>$(Format-Html $v.Action)</td><td>$(Format-Html $v.Public)</td><td>$(Format-Html $v.Products)</td><td>$(Format-Html $v.IOCDetails)</td><td>$(Format-Html $v.Remarks)</td></tr>")
+$okCount = @($servers | Where-Object { $group[[int]$_.Status] -eq 'ok' }).Count
+[void]$sb.Append("<h2>Nothing to do <span class='small'>($okCount server$(if ($okCount -ne 1) { 's' }))</span></h2><p class='small'>Safe for these vulnerabilities: updated in time, or no IIS website with ASP.NET.</p>")
+[void]$sb.Append("<h2>All servers</h2><div class='card'><table><tr>$(if ($multi) { '<th>Customer</th>' })<th>Server</th><th>Result</th><th>In short</th><th>Checked</th></tr>")
+foreach ($v in ($servers | Sort-Object @{ e = { $severity[[int]$_.Status] }; Descending = $true }, Customer, Server)) {
+    $n = [int]$v.Status
+    [void]$sb.Append("<tr>$(if ($multi) { "<td>$(Format-Html $v.Customer)</td>" })<td>$(Format-Html $v.Server)</td><td style='white-space:nowrap'>$(Get-Dot $n)$(Format-Html $statusName[$n])</td><td>$(Format-Html $v.WhatIsGoingOn)</td><td>$(Format-Html $v.CheckedAt)</td></tr>")
 }
-[void]$sb.Append("</table><p style='color:#888;font-size:12px;margin-top:24px'>IIS-Check Scanner (NemesIIS, iis2bleed, CVE-2026-105519) &middot; compiled with the scripts of Batikan Dulger &middot; $(Get-Date -Format 'yyyy-MM-dd HH:mm')</p></body></html>")
+[void]$sb.Append("</table></div><h2>What the results mean</h2><div class='card'><table class='legend'>")
+foreach ($n in $order) { [void]$sb.Append("<tr><td style='white-space:nowrap'>$(Get-Dot $n)<b>$(Format-Html $statusName[$n])</b></td><td>$(Format-Html $meaning[$n])</td></tr>") }
+[void]$sb.Append("</table></div><p class='small' style='margin-top:20px'>IIS-Check Scanner &middot; Batikan Dulger &middot; send the result file to the SOC; the SOC opens it in the IIS-Check Dashboard.</p></body></html>")
 Set-Content -Path (Join-Path $OutputPath 'Overview.html') -Value $sb.ToString() -Encoding UTF8
-
-Write-Output ("{0} servers, {1} customers. IOC: {2} | Assume breach: {3} | Vulnerable: {4} | 2012: {5} | Reboot: {6} | Unknown: {7} | Done: {8} | n/a: {9}" -f
-    $servers.Count, $customers.Count, $total[6], $total[5], $total[2], $total[4], $total[3], $total[1], $total[7], $total[0])
+Write-Output ("{0} servers, {1} customers. Signs of hacking: {2} | Update missing: {3} | Windows 2012: {4} | Restart needed: {5} | Updated late: {6} | Not checked: {7} | Done: {8} | Not affected: {9}" -f
+    $servers.Count, $customers.Count, $total[6], $total[2], $total[4], $total[3], $total[5], $total[1], $total[7], $total[0])
 Write-Output "Overview: $(Join-Path $OutputPath 'Overview.html')"
