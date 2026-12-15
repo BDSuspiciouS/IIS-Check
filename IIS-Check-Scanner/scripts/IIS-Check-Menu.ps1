@@ -11,7 +11,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.8.2 - 2026-12-15
+    Version 1.8.3 - 2026-12-15
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ToolVersion = '1.8.2'
+$ToolVersion = '1.8.3'
 # Debug mode is per session (not saved): extra timeline per server in the result file
 $Script:DebugOn = [bool]$DebugMode
 $ScriptFolder = $PSScriptRoot
