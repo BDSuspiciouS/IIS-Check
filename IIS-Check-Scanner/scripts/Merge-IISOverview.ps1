@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.7.1 - 2026-12-15. Only reads the input; only writes in the output folder.
+    Version 1.8 - 2026-12-15. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(

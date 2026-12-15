@@ -43,7 +43,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.7.1 - 2026-12-15. Tested in a test lab with a domain, unpatched, patched and
+    Version 1.8 - 2026-12-15. Tested in a test lab with a domain, unpatched, patched and
     unreachable servers. Requires WinRM to the servers and an account with local administrator rights.
     Only scan network segments of the customer itself and with the customer's permission.
 #>
@@ -124,7 +124,7 @@ function Invoke-PortScan([string[]]$addresses, [int[]]$ports, [int]$waitMs = 800
 $null = New-Item -ItemType Directory -Path $OutputPath -Force
 $startTime = Get-Date
 Write-Host "IIS-Check Scanner - customer: $Customer" -ForegroundColor White
-Write-Host "Script: Batikan Dulger - version 1.7.1 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
+Write-Host "Script: Batikan Dulger - version 1.8 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
 
 # ============================================================
 # STEP 1 - Find servers
@@ -299,7 +299,7 @@ function Start-Round([string[]]$computers, [bool]$retryAllowed, [int]$throttle) 
 # Last step the check script reported (Write-Information 'IISCHECK-STEP ...'), to see where a server hangs
 function Get-LastStep($childJob) {
     $last = @($childJob.Information | Where-Object { "$($_.MessageData)" -like 'IISCHECK-STEP *' } | Select-Object -Last 1)
-    if ($last.Count) { "$($last[0].MessageData)".Substring(14) } else { 'not started' }
+    if ($last.Count) { "$($last[0].MessageData)".Substring(14) } else { 'unknown' }
 }
 function Add-Failed([string]$location, [string]$reason) {
     Add-Debug "$(Get-ShortName $location): NO RESULT - $reason"

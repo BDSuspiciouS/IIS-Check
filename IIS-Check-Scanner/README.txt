@@ -1,6 +1,6 @@
-﻿IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
+IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.7.1 - 2026-12-15
+Author: Batikan Dulger - version 1.8 - 2026-12-15
 ==========================================================================
 
 IN SHORT
@@ -34,6 +34,8 @@ MENU
      administrator rights on the servers. The password is not stored.
   F  Fast (quick) run: skips searching the IIS logs. Only if the SOC
      asks for it.
+  D  Debug mode: the result file gets a folder Debug with, per server, how
+     long every step took and where it got stuck. Use it when a scan is slow.
   H  Help.
   Q  Quit.
 
@@ -94,6 +96,8 @@ NOTE
   - Tested on Windows Server 2022 (unpatched, patched, with fake IOCs, with a
     pending reboot, extended IOC set) in a test domain. Not yet tested on 2016,
     2019, 2025 and 2012, and not on hundreds of servers at the same time.
-  - A server that was patched after the deadline gets status 5, even if it is
-    now fully patched. This is on purpose: the SOC then assesses whether there
-    was a break-in.
+  - A server that does not answer within 20 minutes is stopped and reported
+    as 'without result', with the step it was stuck at.
+  - A server that was updated after the deadline shows as 'Updated late',
+    even if it is now fully patched. This is on purpose: the SOC then assesses
+    whether there was a break-in.

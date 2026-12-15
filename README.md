@@ -31,7 +31,7 @@ IIS-Check has two parts:
 | **IIS-Check Dashboard** | the SOC | [IIS-Check-Dashboard.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip) | Open `IIS-Check-Dashboard.html` and drag the result files in |
 
 <p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="The IIS-Check Dashboard: status tiles, every customer's worst status and the list of what to do today" width="92%">
+  <img src="docs/images/dashboard-overview.png" alt="The IIS-Check Dashboard: one sentence per customer, the results in three groups (do now, look into, nothing to do) and the list of what needs to happen" width="92%">
 </p>
 
 ## The three vulnerabilities
@@ -48,17 +48,17 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 
 - **One double-click for the engineer.** Unzip, double-click `Start IIS-Check.cmd`, type the customer name and pick a scan. A clear menu, no parameters to remember.
 - **Finds the servers for you.** From Active Directory, from a network range (it scans for WinRM and web ports), or both at once without duplicates. Servers outside the domain are found too.
-- **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried once on its IP address. What stays unreachable is listed with the reason, so nothing silently drops off.
+- **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried right away on its IP address. A server that does not answer within 20 minutes is stopped and reported with the step it was stuck at, so one slow server never holds up the scan. What stays unreachable is listed with the reason, so nothing silently drops off.
 - **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number for Server 2016, 2019, 2022 and 2025, whether the server rebooted afterwards, and whether it was patched before the deadline.
 - **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys and Temporary ASP.NET Files, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr and others, up to 15 December. [The full list is below](#what-it-checks).
 - **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. Lines that only have a very long URL or a cookieless token, typical for a vulnerability scanner, are counted apart and do not inflate the attempts.
 - **Gentle on the server.** It runs at below-normal priority and streams the logs line by line, reading each file once, so memory stays around 200 MB however large the logs are. At most 5 GB of logs per server (`-MaxLogGB`); the quick run skips the logs.
 - **Changes nothing.** The check only reads. It installs nothing, writes nothing on the servers and never shows a secret: of a machineKey it only reports *that* one is set.
 - **One file to send.** Every scan produces one zip with all results, an overview and the log. The engineer sends that file to the SOC.
-- **One dashboard for the SOC.** A single HTML file that works offline. Drag the zips in and see every customer at once: what is breached, what is vulnerable, what to do today. Printable reports per customer, CSV export, backups. The data stays in your browser.
+- **One dashboard for the SOC.** A single HTML file that works offline. Drag the zips in and see every customer at once, in plain words: what needs to happen now, what needs a look, and what is fine. Printable reports per customer, CSV export, backups. The data stays in your browser.
 
 <p align="center">
-  <img src="docs/images/dashboard-drawer.png" alt="Server details: the action to take, every IOC that was found, all fields and the suspicious log lines" width="92%">
+  <img src="docs/images/dashboard-drawer.png" alt="Server details in plain words: what is going on, what to do, and the question whether the server can be reached from the internet" width="92%">
 </p>
 
 ## How it works
@@ -96,7 +96,7 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
     O  View the overview of the last run
    OTHER
     C  Change customer name   A  Another account   F  Quick run on/off
-    H  Help                   Q  Quit
+    D  Debug mode on/off      H  Help                   Q  Quit
 ```
 
 **Requirements:** Windows PowerShell 5.1 on the computer you run it from (built into Windows Server 2016 and later), WinRM enabled on the servers (the default), and an account with local administrator rights on them, such as a domain admin. Nothing to install.
@@ -105,10 +105,10 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 
 1. Download **[IIS-Check-Dashboard.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip)**, unzip it and open `IIS-Check-Dashboard.html` in Edge or Chrome.
 2. Drag one or more result zips onto the page.
-3. Work from the overview: filter by status or customer, fill in which servers are internet-facing, and print a report per customer.
+3. Start with **What needs to happen** on the overview. Click a server to see in plain words what is going on and what to do, fill in whether it can be reached from the internet, and print a report per customer.
 
 <p align="center">
-  <img src="docs/images/dashboard-servers.png" alt="The Servers tab: every server of every customer with its status, patches and IOC count" width="92%">
+  <img src="docs/images/dashboard-servers.png" alt="The Servers tab: every server with its result, what is going on and what to do" width="92%">
 </p>
 
 ## What it checks
@@ -148,21 +148,22 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 
 All KB numbers, build limits, hashes, IPs and patterns sit at the top of the script in the **CONFIGURATION** block, so you can update them in one place.
 
-## Statuses
+## Results
 
-| Status | Meaning | What to do |
-|---|---|---|
-| **6** | IOC hit | Call the SOC now, isolate the server, investigate |
-| **2** | Vulnerable | Patch and reboot today |
-| **4** | Windows Server 2012 | Cannot be patched: switch off, shield or replace |
-| **5** | Patched late or uncertain | Was it reachable from the internet? Then assume a breach and investigate |
-| **1** | Unknown | No result: check it after all |
-| **3** | Reboot missing | Reboot |
-| **7** | Patched on time | Done (after reviewing exposure and logs) |
-| **0** | Not applicable | No IIS with ASP.NET, and no other program using HTTP.sys with HTTP/2 or HTTP/3 (or that one is patched) |
+The dashboard and the report put every server in one of three groups.
 
-Severity order: 6 > 2 > 4 > 5 > 1 > 3 > 7 > 0. Set **Public = No** for a server in the dashboard and status 5 becomes 7. A server that is fully patched, but *after* the deadline, deliberately stays at 5 until someone has decided whether it was breached.
+| Group | Result | What it means | What to do |
+|---|---|---|---|
+| **Do now** | Signs of hacking | Traces that attackers leave behind were found | Call the SOC now; do not clean up or restart the server yourself |
+| | Update missing | A security update for these vulnerabilities is not installed | Install the December updates today and restart |
+| | Windows 2012, no update | Windows Server 2012 with a website: no update exists | Take it off the internet today, plan to replace it |
+| | Restart needed | Update installed, but it only works after a restart | Restart today |
+| **Look into** | Updated late | Updated after attacks had started (deadlines 9 Dec 08:00 for .NET, 11 Dec 08:00 for Windows) | Fill in whether it can be reached from the internet. No: done. Yes or not sure: the SOC checks it for a break-in |
+| | Not checked | No result from this server | Find out why and check it again |
+| **Nothing to do** | Done | Updated in time, or late but not reachable from the internet | Nothing |
+| | Not affected | No IIS website with ASP.NET, and no other program using HTTP.sys with HTTP/2 or HTTP/3 (or that one is patched) | Nothing |
 
+"Not sure" for *reachable from the internet* counts as yes, to be safe. The result files keep the numeric status for automation: 6 signs of hacking, 2 update missing, 4 Windows 2012, 3 restart needed, 5 updated late, 1 not checked, 7 done, 0 not affected.
 ## Without the menu (RMM and automation)
 
 Per server, for example as SYSTEM from your RMM. Exit code 0 = OK, 1 = action needed, 2 = IOC:
