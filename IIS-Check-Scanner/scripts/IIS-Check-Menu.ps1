@@ -11,7 +11,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.6 - 2026-12-14
+    Version 1.7 - 2026-12-15
 #>
 [CmdletBinding()]
 param(
@@ -23,7 +23,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ToolVersion = '1.6'
+$ToolVersion = '1.7'
 $ScriptFolder = $PSScriptRoot
 $PackageFolder = Split-Path $ScriptFolder -Parent
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
@@ -275,7 +275,7 @@ function Start-LocalCheck {
             Write-Host ''
             Write-Host "  RESULT: $($r.StatusText)" -ForegroundColor $color
             $r | Select-Object Server, OS, OSBuild, IIS, ASPNET, DotNetBuild, DotNetKB, DotNetOK, OobKB, OobOK, LastReboot,
-                RebootAfterPatch, RebootPending, OnTime, IOCCount, IOCDetails, LogAttempts, Notes | Format-List | Out-String | Write-Host
+                RebootAfterPatch, RebootPending, OnTime, IOCCount, IOCDetails, LogAttempts, LogKinds, LogOther, Notes | Format-List | Out-String | Write-Host
             & (Join-Path $ScriptFolder 'Merge-IISOverview.ps1') -InputPath $run -OutputPath (Join-Path $run 'Overview') | Out-Null
         }
     } catch {

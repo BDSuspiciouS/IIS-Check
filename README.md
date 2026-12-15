@@ -49,9 +49,9 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 - **One double-click for the engineer.** Unzip, double-click `Start IIS-Check.cmd`, type the customer name and pick a scan. A clear menu, no parameters to remember.
 - **Finds the servers for you.** From Active Directory, from a network range (it scans for WinRM and web ports), or both at once without duplicates. Servers outside the domain are found too.
 - **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried once on its IP address. What stays unreachable is listed with the reason, so nothing silently drops off.
-- **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number, whether the server rebooted afterwards, and whether it was patched before the deadline.
-- **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys and Temporary ASP.NET Files, disguised processes, miners, the "Sorry" ransomware, connections to attacker IPs and attacker domains in the DNS cache. [The full list is below](#what-it-checks).
-- **Reads the IIS logs.** NemesIIS attack patterns, attacker IPs, URLs longer than 259 characters, and the iis2bleed fingerprint: a 404 on `WEB~1.CON` followed by a 206 from the same client.
+- **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number for Server 2016, 2019, 2022 and 2025, whether the server rebooted afterwards, and whether it was patched before the deadline.
+- **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys and Temporary ASP.NET Files, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr and others, up to 15 December. [The full list is below](#what-it-checks).
+- **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. Lines that only have a very long URL or a cookieless token, typical for a vulnerability scanner, are counted apart and do not inflate the attempts.
 - **Gentle on the server.** It runs at below-normal priority and streams the logs line by line, reading each file once, so memory stays around 200 MB however large the logs are. At most 5 GB of logs per server (`-MaxLogGB`); the quick run skips the logs.
 - **Changes nothing.** The check only reads. It installs nothing, writes nothing on the servers and never shows a secret: of a machineKey it only reports *that* one is set.
 - **One file to send.** Every scan produces one zip with all results, an overview and the log. The engineer sends that file to the SOC.
@@ -119,27 +119,31 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 - IIS present, and ASP.NET on .NET Framework 3.5 / 4.x
 - Products on top: Exchange, SharePoint, WSUS, RD Web Access
 - The .NET update of 8 December (KB numbers and build limits for .NET 4.8, 4.8.1 and 3.5)
-- The Windows out-of-band update of 10 December (minimum build per Windows version)
+- The Windows out-of-band update of 10 December (minimum build for Server 2016, 2019, 2022 and 2025)
+- iis2bleed: fixed by the cumulative update of 8 December or the OOB update. Microsoft lists Server 2019, 2022 and 2025, not Server 2016
+- Apps with **Forms authentication** in `web.config`: only those are hit by CVE-2026-105519
 - Rebooted after the patch, reboot pending, patched **on time** (deadlines 9 Dec 08:00 for .NET, 11 Dec 08:00 for the OOB update)
 - HTTP/2 (TLS and cleartext) and HTTP/3, which iis2bleed needs
-- **HTTP.sys outside IIS:** iis2bleed sits in HTTP.sys, which other programs use too (ADFS, Web Application Proxy, SQL Reporting Services, WinRM over HTTPS, your own services). A server without IIS where such a program listens over HTTPS (HTTP/2) and the OOB update is missing gets status 2, with the program in the notes
+- **HTTP.sys outside IIS:** iis2bleed sits in HTTP.sys, which other programs use too (ADFS, Web Application Proxy, SQL Reporting Services, WinRM over HTTPS, your own services). A server without IIS (Server 2019 or later) where such a program listens over HTTPS (HTTP/2) and the iis2bleed update is missing gets status 2, with the program in the notes
 - App pools running as LocalSystem, and whether a machineKey is set explicitly
 
 **Traces of a break-in (IOCs)**
-- Known attacker files, folders, scheduled tasks, Run keys and local accounts, also in every user's Temp folder
+- Known attacker files, folders, scheduled tasks, Run keys, services, mutexes and local accounts, also in every user's Temp folder (for example `C:\ProgramData\WinHost\`, `kh_of*` output files, `WinComponent`/`npp_<n>` tasks, `svc32`)
 - **SHA-256 hashes** of recent programs and scripts in Temp, ProgramData, Public and the websites, compared with the known hash list. Add new hashes with `-ExtraHashes`
-- **Webshells** by name (`_vti_<hex>.aspx`, a capital I instead of an l, ...) and **by content**, also when the name is unknown
+- **Webshells** by name (`_vti_<hex>.aspx`, `inject_memshell.aspx`, `default_jsbg.ashx`, `.q7x` files and mappings, a capital I instead of an l, ...) and **by content**, also when the name is unknown
 - `preStartInitList.web` and unknown recent DLLs in *Temporary ASP.NET Files*, where attackers persist
 - New startup files in every user's Startup folder
-- Running disguised processes (svchost.exe outside System32) and cryptominers
-- The **Sorry** ransomware: encrypted files (`*.sorry`, `*.tmpab`, `*.tmpac`) and its mutex `Global\WinSingle`
+- Running disguised processes (svchost.exe outside System32), cryptominers and a portable Notepad++ in ProgramData or Temp (DLL side-loading)
+- **Ransomware:** Sorry (`*.sorry`, `*.tmpab`, `*.tmpac`, mutex `Global\WinSingle`), Mallox (`System32\svchost.<5 characters>.exe`) and the `.rox` ransomware (`RECOVERY INFORMATION.txt`)
+- Blue screens since 1 December (iis2bleed attempts can crash HTTP.sys)
 - **Network:** open connections to known attacker IPs, attacker domains in the DNS cache
 - Microsoft Defender detections, real-time protection and exclusions
 
 **IIS and HTTPERR logs**
-- NemesIIS attack patterns (`/(X(`, `WinSxS`, `aspnet_webadmin`, Unicode separators, ...)
-- Known attacker IPs and domains
-- URLs longer than 259 characters (NCSC criterion)
+- NemesIIS attack patterns (`/(X(`, `WinSxS`, `aspnet_webadmin`, Unicode and full-width quotes, `Shared+Sub+New`, `s_autogenKeys`, probe pages, scanner user agents, ...)
+- Known attacker hosts (an IOC) and about 50 known exploit sources (an attempt, not an IOC)
+- Every hit gets a kind; the result shows the count per kind and the top source addresses
+- Counted apart, **not** as attempts: URLs longer than 259 characters (NCSC criterion) and cookieless tokens such as `/(S(` (the CVE-2026-105519 trigger, but also used by some apps). Mostly vulnerability scanners
 - The **iis2bleed pattern**: a 404 on an 8.3 name (`WEB~1.CON`) followed within 30 seconds by a 206 from the same client, or a 206 with Win32 status 998
 
 All KB numbers, build limits, hashes, IPs and patterns sit at the top of the script in the **CONFIGURATION** block, so you can update them in one place.

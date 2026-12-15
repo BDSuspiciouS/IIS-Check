@@ -21,7 +21,12 @@ $files = @(
     'C:\ProgramData\iocdemo.ps1',
     'C:\Users\Public\Documents\annualreport.docx.sorry',
     "$adminProfile\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\update.cmd",
-    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files\root\iostest\phoenixtest.dll'
+    'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files\root\iostest\phoenixtest.dll',
+    # v3 (IIS-Check 1.7)
+    'C:\ProgramData\WinHost\winhost.exe',
+    "$adminProfile\AppData\Local\Temp\kh_of1a2b",
+    'C:\Windows\Temp\svchost.exe_0.b64',
+    'C:\inetpub\wwwroot\testapp\inject_memshell.aspx'
 )
 $folder = 'C:\ProgramData\DeviceHealth_0123456789'
 $hosts = 'C:\Windows\System32\drivers\etc\hosts'
@@ -35,6 +40,10 @@ if ($Cleanup) {
     Unregister-ScheduledTask -TaskName 'WinNetCacheSvc' -Confirm:$false
     Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WinNetCacheSvc'
     Remove-LocalUser -Name 'nmsadm'
+    Remove-Item 'C:\ProgramData\WinHost' -Recurse -Force
+    Unregister-ScheduledTask -TaskName 'WinComponentJVHZF' -Confirm:$false
+    Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WinHealthMonitor'
+    Remove-LocalUser -Name 'svc32'
     (Get-Content $hosts) | Where-Object { $_ -notmatch 'IOC-TEST' } | Set-Content $hosts -Encoding ASCII
     Clear-DnsClientCache
     'Fake IOCs removed'
@@ -59,6 +68,12 @@ Set-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Wi
 $pw = ConvertTo-SecureString ((New-Guid).Guid + 'Aa1!') -AsPlainText -Force
 New-LocalUser -Name 'nmsadm' -Password $pw -Description 'IOC-TEST' | Out-Null
 Disable-LocalUser -Name 'nmsadm'
+# v3 (IIS-Check 1.7): task, Run value and account names from Field Effect and Kaseya, all disabled/harmless
+Register-ScheduledTask -TaskName 'WinComponentJVHZF' -Action $taskAction -Description 'IOC-TEST' | Out-Null
+Disable-ScheduledTask -TaskName 'WinComponentJVHZF' | Out-Null
+Set-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WinHealthMonitor' -Value 'cmd.exe /c echo IOC-TEST'
+New-LocalUser -Name 'svc32' -Password $pw -Description 'IOC-TEST' | Out-Null
+Disable-LocalUser -Name 'svc32'
 
 # Attacker domain only locally (hosts file), then look it up once so it is in the DNS cache
 if (-not (Select-String -Path $hosts -Pattern 'IOC-TEST' -Quiet)) { Add-Content $hosts "`r`n127.0.0.2 test.888317.xyz # IOC-TEST" -Encoding ASCII }
@@ -79,6 +94,10 @@ New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
     '2026-12-10 02:15:31 10.0.0.10 GET /web.config - 80 - 198.51.100.7 curl/8.4 - 206 0 0 3',
     '2026-12-10 03:01:00 10.0.0.10 GET /testapp/default.aspx - 80 - 45.86.68.64 Mozilla/5.0 - 200 0 0 12',
     "2026-12-10 03:05:00 10.0.0.10 GET $longPath - 80 - 203.0.113.99 Mozilla/5.0 - 404 0 2 4",
-    '2026-12-10 09:00:00 10.0.0.10 GET /testapp/default.aspx - 80 - 10.0.0.5 Mozilla/5.0 - 200 0 0 15'
+    '2026-12-10 09:00:00 10.0.0.10 GET /testapp/default.aspx - 80 - 10.0.0.5 Mozilla/5.0 - 200 0 0 15',
+    # v3: known exploit source (attempt, not an IOC), new NemesIIS log string, cookieless token
+    '2026-12-11 04:10:00 10.0.0.10 GET /owa/ - 80 - 67.220.72.79 Mozilla/5.0 - 404 0 2 3',
+    '2026-12-11 04:12:00 10.0.0.10 GET /Shared+Sub+New/default.aspx - 80 - 203.0.113.50 Mozilla/5.0+(compatible;+exposure-check) - 404 0 2 3',
+    '2026-12-11 04:20:00 10.0.0.10 GET /testapp/(S(abc123))/default.aspx - 80 - 10.0.0.6 Mozilla/5.0 - 200 0 0 8'
 ) | Set-Content $log -Encoding ASCII
 'Fake IOCs placed'

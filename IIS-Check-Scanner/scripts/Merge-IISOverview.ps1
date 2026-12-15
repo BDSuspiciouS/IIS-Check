@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.6 - 2026-12-14. Only reads the input; only writes in the output folder.
+    Version 1.7 - 2026-12-15. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -97,7 +97,8 @@ foreach ($key in $latest.Keys) {
     }
     if ($s -eq 7 -and $u.OnTime -ne 'Yes' -and $public -ne 'No') { $s = 5 }
     if ($s -in 5, 6 -and $dmz -ne 'Yes') { $remarks.Add('Not (certainly) in a DMZ: assume lateral movement') }
-    if ([int]$u.LogAttempts -gt 0) { $remarks.Add("$($u.LogAttempts) attempts in logs ($($u.LogFirst) - $($u.LogLast))") }
+    if ([int]$u.LogAttempts -gt 0) { $remarks.Add("$($u.LogAttempts) attempts in logs ($($u.LogFirst) - $($u.LogLast))$(if ($u.LogKinds) { ": $($u.LogKinds)" })") }
+    if ([int]$u.LogOther -gt 0) { $remarks.Add("$($u.LogOther) other log lines, not counted as attempts (usually a vulnerability scanner)") }
     if ($u.LogScanComplete -eq 'No') { $remarks.Add('Log scan incomplete (limit)') }
     if ([int]$u.MachineKeyExplicit -gt 0 -and $s -in 5, 6) { $remarks.Add('Explicit machineKey: replace it') }
     if ($u.AppPoolsLocalSystem) { $remarks.Add('App pool as LocalSystem') }
@@ -122,6 +123,11 @@ foreach ($key in $latest.Keys) {
         IOCCount          = $u.IOCCount
         IOCDetails        = $u.IOCDetails
         LogAttempts       = $u.LogAttempts
+        LogKinds          = $u.LogKinds
+        LogTopSources     = $u.LogTopSources
+        LogOther          = $u.LogOther
+        Iis2bleedPatched  = $u.Iis2bleedPatched
+        FormsAuthApps     = $u.FormsAuthApps
         Http2Tls          = $u.Http2Tls
         HttpSysOtherApps  = $u.HttpSysOtherApps
         Remarks           = ($remarks -join ' | ')
@@ -148,7 +154,7 @@ if ($expected.Count) {
                 Customer = $v.Customer; Server = $v.Server; Status = 1; StatusText = $statusName[1]; Action = $action[1]
                 Public = ''; ReachableUntil = ''; DMZ = ''; OS = ''; Products = ''; DotNetOK = ''; OobOK = ''
                 RebootAfterPatch = ''; OnTime = ''; LastReboot = ''; IOCCount = ''; IOCDetails = ''
-                LogAttempts = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = 'No script result'; ScriptNotes = ''; CheckedAt = ''
+                LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = 'No script result'; ScriptNotes = ''; CheckedAt = ''
             })
         }
     }
