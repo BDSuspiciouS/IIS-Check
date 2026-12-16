@@ -1,6 +1,6 @@
 IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.8.6 - 2026-12-16
+Author: Batikan Dulger - version 1.8.7 - 2026-12-16
 ==========================================================================
 
 IN SHORT
@@ -68,9 +68,12 @@ WHAT THE SCRIPT DOES ON THE SERVERS
   - Defender detections
   - IIS and HTTPERR logs: attack attempts per kind (NemesIIS patterns,
     attacker hosts, known exploit sources, the iis2bleed pattern: 404 on
-    WEB~1, then 206) with the top source addresses. Lines with only a URL
-    longer than 259 characters or a cookieless token are counted apart:
-    usually a vulnerability scanner, not an attack on these flaws
+    WEB~1, then 206, and a 200 on a path with ::$DATA or %5c, the
+    CVE-2026-105519 trick) with the top source addresses. Counted apart,
+    not as attempts: lines with only a URL longer than 259 characters, a
+    cookieless token, ::$DATA or %5c without a 200, and generic path
+    traversal to win.ini, boot.ini or /etc/passwd ("Scanner probe": what
+    OpenVAS, Nessus and Qualys send every night)
   Not checked: memory, process behavior, network traffic and Run keys of
   users who are not logged in. That remains work for the EDR/the SOC.
 

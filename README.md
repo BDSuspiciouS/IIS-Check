@@ -143,7 +143,8 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 - NemesIIS attack patterns (`/(X(`, `WinSxS`, `aspnet_webadmin`, Unicode and full-width quotes, `Shared+Sub+New`, `s_autogenKeys`, probe pages, scanner user agents, ...)
 - Known attacker hosts (an IOC) and about 50 known exploit sources (an attempt, not an IOC)
 - Every hit gets a kind; the result shows the count per kind and the top source addresses
-- Counted apart, **not** as attempts: URLs longer than 259 characters (NCSC criterion) and cookieless tokens such as `/(S(` (the CVE-2026-105519 trigger, but also used by some apps). Mostly vulnerability scanners
+- Counted apart, **not** as attempts: URLs longer than 259 characters (NCSC criterion) and cookieless tokens such as `/(S(` (the CVE-2026-105519 trigger, but also used by some apps), `::$DATA` or `%5c` in a path without a 200 reply, and generic path traversal to `win.ini`, `boot.ini` or `/etc/passwd` ("Scanner probe": OpenVAS, Nessus and Qualys send these every night). Mostly vulnerability scanners
+- A **200 reply on a path with `::$DATA` or `%5c`** counts as an attempt (kind "Path trick 200"): the path-equivalence trick of CVE-2026-105519 that got an answer
 - The **iis2bleed pattern**: a 404 on an 8.3 name (`WEB~1.CON`) followed within 30 seconds by a 206 from the same client, or a 206 with Win32 status 998
 
 All KB numbers, build limits, hashes, IPs and patterns sit at the top of the script in the **CONFIGURATION** block, so you can update them in one place.
