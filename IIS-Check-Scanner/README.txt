@@ -1,6 +1,6 @@
 IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.8.8 - 2026-12-16
+Author: Batikan Dulger - version 1.8.9 - 2026-12-16
 ==========================================================================
 
 IN SHORT
@@ -66,6 +66,16 @@ WHAT THE SCRIPT DOES ON THE SERVERS
   - ransomware: Sorry, Mallox and .rox (encrypted files, ransom notes, mutex)
   - connections to and DNS lookups of known attacker IPs/domains
   - Defender detections
+  - from the NCSC Hunting Guide (15 Dec), since 8 December:
+    IOC: programs such as cmd, powershell or whoami started by w3wp.exe
+    (needs process creation auditing, event 4688), an unsigned IIS module
+    or one from Temp/ProgramData/Users, a frp or chisel tunnel running.
+    Review (in the notes, an admin may have done it): event logs cleared,
+    new local accounts and additions to Administrators or Remote Desktop
+    Users, new services outside System32/Program Files, newly installed
+    remote tools (AnyDesk, ScreenConnect, ...), RDP without NLA, Defender
+    switched off or exclusions changed, WMI event subscriptions, ngrok or
+    plink running, signed IIS modules outside the Windows/IIS folders
   - IIS and HTTPERR logs: attack attempts per kind (NemesIIS patterns,
     attacker hosts, known exploit sources, the iis2bleed pattern: 404 on
     WEB~1, then 206, and a 200 on a path with ::$DATA or %5c, the
