@@ -24,13 +24,29 @@
 |---|---|---|---|
 | **IIS-Check Scanner** | the engineer at the customer | [IIS-Check-Scanner.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip) | Unzip, double-click `Start IIS-Check.cmd`, send the result file to the SOC |
 
+## What's new
+
+**1.9.5 (16 December)**
+- Detects the **NemesIIS Autohunt worm** (Microsoft, 15 December): its loaders, scheduled tasks, hosts and hashes, and a server that is scanning the internet itself
+- **Exchange:** version and Emergency Mitigation Service status, for the unpatched OWA zero-day CVE-2026-145693
+- **IFEO** tricks that block backup agents (Sorry/Weaxor ransomware) and logon-screen backdoors
+- **ViewState validation failures** (stolen machineKey being abused) and app pools with a stored account
+- About 60 attacker hosts, 85 exploit sources, 20 domains and 36 hashes added (Sophos, watchTowr, Field Effect, Microsoft, Arctic Wolf), indicators up to 16 December
+
+**1.9.4 (16 December)**
+- **.NET patch check corrected:** the fixed .NET 3.5 build differs per Windows version (2016: 2.0.50727.8990, 2019: .9077, 2022/2025: .9192) and .NET 4.6.2 to 4.7.2 is now recognised. Before, patched Server 2016/2019 machines could show as `update missing`: **rescan them**
+
+All changes: [releases](https://github.com/BDSuspiciouS/IIS-Check/releases)
+
 ## The three vulnerabilities
 
 | CVE | Name | What it is | Fixed by |
 |---|---|---|---|
 | CVE-2026-142748 | **NemesIIS** | Code injection in ASP.NET on .NET Framework: take over the server without logging in | .NET update of 8 December |
-| CVE-2026-145705 | **iis2bleed** | HTTP.sys reads past its buffer on HTTP/2 and HTTP/3 multi-range requests, so `web.config` and other files can leak | Windows out-of-band update of 10 December |
+| CVE-2026-145705 | **iis2bleed** | HTTP.sys reads past its buffer on HTTP/2 and HTTP/3 multi-range requests, so `web.config` and other files can leak | Windows cumulative update of 8 December (or the out-of-band update of 10 December) |
 | CVE-2026-105519 | – | Bypass of access rules with ASP.NET Forms authentication | Windows out-of-band update of 10 December |
+
+Related, but not one of the three: **CVE-2026-145693**, an actively exploited cross-site scripting flaw in Exchange OWA with **no patch yet**. IIS-Check reports the Exchange version and whether the mitigation can be applied (EEMS on Exchange SE, EOMT on 2016 and 2019).
 
 For each server IIS-Check answers four questions: **Is it vulnerable? Is it patched? Was it patched in time? Are there traces of a break-in?** The answers add up to one status per server, and every scan comes with an overview of all servers.
 
@@ -39,7 +55,7 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 - **One double-click for the engineer.** Unzip, double-click `Start IIS-Check.cmd`, type the customer name and pick a scan. A clear menu, no parameters to remember.
 - **Finds the servers for you.** From Active Directory, from a network range (it scans for WinRM and web ports), or both at once without duplicates. Servers outside the domain are found too.
 - **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried right away on its IP address. A server that does not answer within 20 minutes is stopped and reported with the step it was stuck at, so one slow server never holds up the scan. What stays unreachable is listed with the reason, so nothing silently drops off.
-- **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number for Server 2016, 2019, 2022 and 2025, whether the server rebooted afterwards, and whether it was patched before the deadline.
+- **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number for Server 2016, 2019, 2022 and 2025 (per Windows version, as MSRC lists them), whether the server rebooted afterwards, and whether it was patched before the deadline.
 - **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys, IIS modules, WMI and Temporary ASP.NET Files, programs started by the web server, cleared logs, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr, Bitdefender, Unit 42, Microsoft, Sophos and others, up to 16 December. [The full list is below](#what-it-checks).
 - **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. The nightly probes of your own vulnerability scanner (OpenVAS, Nessus, Qualys: path traversal to `win.ini` and the like), lines with only a very long URL or a cookieless token are counted apart and do not inflate the attempts.
 - **Gentle on the server.** It runs at below-normal priority and streams the logs line by line, reading each file once, so memory stays around 200 MB however large the logs are. At most 5 GB of logs per server (`-MaxLogGB`); the quick run skips the logs.
