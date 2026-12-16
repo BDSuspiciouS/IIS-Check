@@ -40,7 +40,7 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 - **Finds the servers for you.** From Active Directory, from a network range (it scans for WinRM and web ports), or both at once without duplicates. Servers outside the domain are found too.
 - **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried right away on its IP address. A server that does not answer within 20 minutes is stopped and reported with the step it was stuck at, so one slow server never holds up the scan. What stays unreachable is listed with the reason, so nothing silently drops off.
 - **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number for Server 2016, 2019, 2022 and 2025, whether the server rebooted afterwards, and whether it was patched before the deadline.
-- **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys, IIS modules, WMI and Temporary ASP.NET Files, programs started by the web server, cleared logs, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr, Bitdefender, Unit 42 and others, up to 15 December. [The full list is below](#what-it-checks).
+- **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys, IIS modules, WMI and Temporary ASP.NET Files, programs started by the web server, cleared logs, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr, Bitdefender, Unit 42, Microsoft, Sophos and others, up to 16 December. [The full list is below](#what-it-checks).
 - **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. The nightly probes of your own vulnerability scanner (OpenVAS, Nessus, Qualys: path traversal to `win.ini` and the like), lines with only a very long URL or a cookieless token are counted apart and do not inflate the attempts.
 - **Gentle on the server.** It runs at below-normal priority and streams the logs line by line, reading each file once, so memory stays around 200 MB however large the logs are. At most 5 GB of logs per server (`-MaxLogGB`); the quick run skips the logs.
 - **Changes nothing.** The check only reads. It installs nothing, writes nothing on the servers and never shows a secret: of a machineKey it only reports *that* one is set.
@@ -92,7 +92,8 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 **Vulnerability and patches**
 - IIS present, and ASP.NET on .NET Framework 3.5 / 4.x
 - Products on top: Exchange, SharePoint, WSUS, RD Web Access
-- The .NET update of 8 December (KB numbers and build limits for .NET 4.8, 4.8.1 and 3.5)
+- **Exchange:** version (2016, 2019 or SE) and whether the Emergency Mitigation Service runs. The OWA zero-day CVE-2026-145693 has no patch yet: SE gets the mitigation through EEMS, 2016 and 2019 need EOMT
+- The .NET update of 8 December (KB numbers and build limits for .NET 4.7.2, 4.8, 4.8.1 and 3.5; the .NET 3.5 limit differs per Windows version)
 - The Windows out-of-band update of 10 December (minimum build for Server 2016, 2019, 2022 and 2025)
 - iis2bleed: fixed by the cumulative update of 8 December or the OOB update. Microsoft lists Server 2019, 2022 and 2025, not Server 2016
 - Apps with **Forms authentication** in `web.config`: only those are hit by CVE-2026-105519
@@ -100,6 +101,7 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 - HTTP/2 (TLS and cleartext) and HTTP/3, which iis2bleed needs
 - **HTTP.sys outside IIS:** iis2bleed sits in HTTP.sys, which other programs use too (ADFS, Web Application Proxy, SQL Reporting Services, WinRM over HTTPS, your own services). A server without IIS (Server 2019 or later) where such a program listens over HTTPS (HTTP/2) and the iis2bleed update is missing gets status 2, with the program in the notes
 - App pools running as LocalSystem, and whether a machineKey is set explicitly
+- App pools with a stored account (the password is in `applicationHost.config`: rotate it when the server is suspect)
 
 **Traces of a break-in (IOCs)**
 - Known attacker files, folders, scheduled tasks, Run keys, services, mutexes and local accounts, also in every user's Temp folder (for example `C:\ProgramData\WinHost\`, `kh_of*` output files, `WinComponent`/`npp_<n>` tasks, `svc32`)
@@ -109,6 +111,9 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 - New startup files in every user's Startup folder
 - Running disguised processes (svchost.exe outside System32), cryptominers and a portable Notepad++ in ProgramData or Temp (DLL side-loading)
 - **Ransomware:** Sorry (`*.sorry`, `*.tmpab`, `*.tmpac`, mutex `Global\WinSingle`), Mallox (`System32\svchost.<5 characters>.exe`) and the `.rox` ransomware (`RECOVERY INFORMATION.txt`)
+- **NemesIIS Autohunt worm** (Microsoft, 15 December): loaders `iis.exe`, `iisadmin.exe`, `sihosts.exe`, tasks `WinDefUpd`/`WinDefUpdBoot`, and a process connecting to many addresses on port 80/443 at once (outgoing scanning)
+- **Image File Execution Options:** a `Debugger` or `MinimumStackCommitInBytes` on backup agents (Sorry/Weaxor block backups this way) and a `Debugger` on `sethc`/`utilman` (logon-screen backdoor)
+- **ViewState validation failures** (event 1316, code 4009): how a stolen machineKey is abused after the patch
 - Blue screens since 1 December (iis2bleed attempts can crash HTTP.sys)
 - **Network:** open connections to known attacker IPs, attacker domains in the DNS cache
 - Microsoft Defender detections, real-time protection and exclusions
@@ -116,7 +121,7 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 
 **IIS and HTTPERR logs**
 - NemesIIS attack patterns (`/(X(`, `WinSxS`, `aspnet_webadmin`, Unicode and full-width quotes, `Shared+Sub+New`, `s_autogenKeys`, probe pages, scanner user agents, ...)
-- Known attacker hosts (an IOC) and about 50 known exploit sources (an attempt, not an IOC)
+- About 100 known attacker hosts (an IOC) and about 135 known exploit sources (an attempt, not an IOC)
 - Every hit gets a kind; the result shows the count per kind and the top source addresses
 - Counted apart, **not** as attempts: URLs longer than 259 characters (NCSC criterion) and cookieless tokens such as `/(S(` (the CVE-2026-105519 trigger, but also used by some apps), `::$DATA` or `%5c` in a path without a 200 reply, and generic path traversal to `win.ini`, `boot.ini` or `/etc/passwd` ("Scanner probe": OpenVAS, Nessus and Qualys send these every night). Mostly vulnerability scanners
 - A **200 reply on a path with `::$DATA` or `%5c`** counts as an attempt (kind "Path trick 200"): the path-equivalence trick of CVE-2026-105519 that got an answer
