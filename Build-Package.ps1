@@ -1,14 +1,13 @@
 ﻿<#
 .SYNOPSIS
-    Builds the two release zips from the files in this folder:
+    Builds the release zip from the files in this folder:
       IIS-Check-Scanner.zip     the scanner, for the engineers
-      IIS-Check-Dashboard.zip   the dashboard and the documentation, for the SOC
-    The zip names carry no version number, so the download links in the README always point to
+    The zip name carries no version number, so the download link in the README always points to
     the latest release. The version is in the release title and inside the tools.
     The test lab, passwords and results are NOT included.
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.2 - 2026-12-16
+    Version 1.9.3 - 2026-12-16
 #>
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
@@ -28,13 +27,6 @@ Copy-Item (Join-Path $scannerSource 'Start IIS-Check.cmd') $scanner
 [IO.File]::WriteAllText("$scanner\README.txt", [IO.File]::ReadAllText((Join-Path $scannerSource 'README.txt')), $utf8Bom)
 Copy-Item (Join-Path $scannerSource 'Examples\servers-example.txt') "$scanner\Examples"
 
-# ---- IIS-Check Dashboard ----
-$dashSource = Join-Path $source 'IIS-Check-Dashboard'
-$dash = Join-Path $out 'IIS-Check-Dashboard'
-$null = New-Item -ItemType Directory -Path "$dash\Documentation" -Force
-Copy-Item (Join-Path $dashSource 'IIS-Check-Dashboard.html') $dash
-[IO.File]::WriteAllText("$dash\README.txt", [IO.File]::ReadAllText((Join-Path $dashSource 'README.txt')), $utf8Bom)
-Get-ChildItem (Join-Path $source 'docs') -File | Copy-Item -Destination "$dash\Documentation"
 
 # ---- Checks ----
 foreach ($s in Get-ChildItem "$scanner\scripts\*.ps1") {
@@ -48,7 +40,7 @@ if ($forbidden) { throw "Unintended files in the package: $($forbidden.Name -joi
 $leaks = Select-String -Path $allFiles.FullName -Pattern 'iistest|192\.168\.107' -List
 if ($leaks) { throw "Test lab data in: $($leaks.Path -join ', ')" }
 
-foreach ($p in @(@{ Folder = $scanner; Zip = 'IIS-Check-Scanner.zip' }, @{ Folder = $dash; Zip = 'IIS-Check-Dashboard.zip' })) {
+foreach ($p in @(@{ Folder = $scanner; Zip = 'IIS-Check-Scanner.zip' })) {
     $zip = Join-Path $source $p.Zip
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path $p.Folder -DestinationPath $zip

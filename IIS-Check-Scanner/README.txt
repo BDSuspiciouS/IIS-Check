@@ -1,6 +1,6 @@
 IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.9.2 - 2026-12-16
+Author: Batikan Dulger - version 1.9.3 - 2026-12-16
 ==========================================================================
 
 IN SHORT
@@ -88,7 +88,7 @@ WHAT THE SCRIPT DOES ON THE SERVERS
   users who are not logged in. That remains work for the EDR/the SOC.
 
 WHAT IS IN THE RESULT FILE
-  result.json         all results in one file (for the IIS-Check Dashboard)
+  result.json         all results in one file (for the SOC)
   <server>.csv        full result per server
   *_loghits.txt       first suspicious log lines
   Inventory.csv       all servers found, with source and ports

@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.2 - 2026-12-16. Only reads the input; only writes in the output folder.
+    Version 1.9.3 - 2026-12-16. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -36,7 +36,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Plain names, the same as in the IIS-Check Dashboard
+# Plain names, the same as in the SOC reports
 $statusName = @{
     0 = 'Not affected'
     1 = 'Not checked'
@@ -246,7 +246,7 @@ $servers | Sort-Object Customer, Server | Export-Csv (Join-Path $OutputPath 'Ove
 $customers | Select-Object * -ExcludeProperty Severity | Export-Csv (Join-Path $OutputPath 'Overview_customers.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
 $today | Export-Csv (Join-Path $OutputPath 'Today.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
 
-# HTML overview, in plain words (same names and groups as the IIS-Check Dashboard)
+# HTML overview, in plain words (same names and groups as the SOC reports)
 function Format-Html($text) { [System.Net.WebUtility]::HtmlEncode([string]$text) }
 $color = @{ 6 = '#dc3c3d'; 2 = '#f18a59'; 4 = '#f18a59'; 5 = '#f18a59'; 3 = '#fbb315'; 1 = '#fbb315'; 7 = '#0aac23'; 0 = '#9aa0a6' }
 $icon = @{ 6 = '!'; 2 = '!'; 4 = '!'; 3 = '&#8635;'; 5 = '?'; 1 = '?'; 7 = '&#10003;'; 0 = '&#8211;' }
@@ -279,7 +279,7 @@ th{font-size:11px;color:#666} td ul{margin:4px 0 0 18px;padding:0} .legend td{bo
 </style></head><body>
 <h1>IIS security check - overview</h1>
 <div class="sub">Vulnerabilities in Microsoft IIS and ASP.NET from December 2026 (NemesIIS, iis2bleed, CVE-2026-105519) &middot; created $(Format-Html ((Get-Date).ToString('yyyy-MM-dd HH:mm')))</div>
-<div class="card"><p class="lead">$(Get-Summary $servers.ToArray())</p><p class="small">The SOC fills in which servers can be reached from the internet in the IIS-Check Dashboard. Until then, "Updated late" assumes they can.</p></div>
+<div class="card"><p class="lead">$(Get-Summary $servers.ToArray())</p><p class="small">The SOC asks which servers can be reached from the internet. Until then, "Updated late" assumes they can.</p></div>
 "@)
 if ($multi) {
     [void]$sb.Append("<h2>Per customer</h2><div class='card'><table><tr><th>Customer</th><th>In short</th></tr>")
@@ -311,7 +311,7 @@ foreach ($v in ($servers | Sort-Object @{ e = { $severity[[int]$_.Status] }; Des
 }
 [void]$sb.Append("</table></div><h2>What the results mean</h2><div class='card'><table class='legend'>")
 foreach ($n in $order) { [void]$sb.Append("<tr><td style='white-space:nowrap'>$(Get-Dot $n)<b>$(Format-Html $statusName[$n])</b></td><td>$(Format-Html $meaning[$n])</td></tr>") }
-[void]$sb.Append("</table></div><p class='small' style='margin-top:20px'>IIS-Check Scanner &middot; Batikan Dulger &middot; send the result file to the SOC; the SOC opens it in the IIS-Check Dashboard.</p></body></html>")
+[void]$sb.Append("</table></div><p class='small' style='margin-top:20px'>IIS-Check Scanner &middot; Batikan Dulger &middot; send the result file to the SOC.</p></body></html>")
 Set-Content -Path (Join-Path $OutputPath 'Overview.html') -Value $sb.ToString() -Encoding UTF8
 Write-Output ("{0} servers, {1} customers. Signs of hacking: {2} | Update missing: {3} | Windows 2012: {4} | Restart needed: {5} | Updated late: {6} | Not checked: {7} | Done: {8} | Not affected: {9}" -f
     $servers.Count, $customers.Count, $total[6], $total[2], $total[4], $total[3], $total[5], $total[1], $total[7], $total[0])

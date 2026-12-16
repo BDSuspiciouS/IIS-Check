@@ -7,11 +7,11 @@
     Meant for the lead engineer at one customer. Enter the customer name, choose how the servers
     are found (Active Directory, network scan, a list or this computer), and run the check.
     After every scan the tool creates one result file (zip) in the Results folder. You send that
-    file to the SOC; the SOC loads it into the IIS-Check Dashboard.
+    file to the SOC.
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.2 - 2026-12-16
+    Version 1.9.3 - 2026-12-16
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ToolVersion = '1.9.2'
+$ToolVersion = '1.9.3'
 # Debug mode is per session (not saved): extra timeline per server in the result file
 $Script:DebugOn = [bool]$DebugMode
 $ScriptFolder = $PSScriptRoot
@@ -119,7 +119,7 @@ function New-RunFolder {
 }
 
 # ------------------------------------------------------------------
-# Result file: one zip with all results + result.json for the dashboard
+# Result file: one zip with all results + result.json for the SOC
 # ------------------------------------------------------------------
 function New-Result([string]$run, [string]$scanType, [string]$range, [datetime]$started) {
     $readCsv = { param($name) $path = Join-Path $run $name; if (Test-Path $path) { @(Import-Csv $path -Delimiter ';' -Encoding UTF8) } else { @() } }

@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/images/banner.png" alt="IIS-Check: find vulnerable and breached IIS servers across all your customers" width="100%">
-</p>
+<h1 align="center">IIS-Check</h1>
 
 <p align="center">
   <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/BDSuspiciouS/IIS-Check?label=version&color=5e7bff&style=flat-square"></a>
@@ -18,21 +16,13 @@
 
 <p align="center">
   <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip"><b>⬇&nbsp; IIS-Check-Scanner.zip</b></a>
-  &nbsp;·&nbsp; <a href="https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip"><b>⬇&nbsp; IIS-Check-Dashboard.zip</b></a>
   &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp; <a href="#what-it-checks">What it checks</a>
 </p>
 
-IIS-Check has two parts:
-
 | Part | For | Download | What you do with it |
 |---|---|---|---|
 | **IIS-Check Scanner** | the engineer at the customer | [IIS-Check-Scanner.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip) | Unzip, double-click `Start IIS-Check.cmd`, send the result file to the SOC |
-| **IIS-Check Dashboard** | the SOC | [IIS-Check-Dashboard.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip) | Open `IIS-Check-Dashboard.html` and drag the result files in |
-
-<p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="The IIS-Check Dashboard: one sentence per customer, the results in three groups (do now, look into, nothing to do) and the list of what needs to happen" width="92%">
-</p>
 
 ## The three vulnerabilities
 
@@ -42,7 +32,7 @@ IIS-Check has two parts:
 | CVE-2026-145705 | **iis2bleed** | HTTP.sys reads past its buffer on HTTP/2 and HTTP/3 multi-range requests, so `web.config` and other files can leak | Windows out-of-band update of 10 December |
 | CVE-2026-105519 | – | Bypass of access rules with ASP.NET Forms authentication | Windows out-of-band update of 10 December |
 
-For each server IIS-Check answers four questions: **Is it vulnerable? Is it patched? Was it patched in time? Are there traces of a break-in?** The answers add up to one status, and the dashboard turns all statuses of all customers into one overview.
+For each server IIS-Check answers four questions: **Is it vulnerable? Is it patched? Was it patched in time? Are there traces of a break-in?** The answers add up to one status per server, and every scan comes with an overview of all servers.
 
 ## What it does
 
@@ -51,30 +41,23 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 - **Checks them all at the same time.** The check runs on every server in parallel over WinRM, 64 at a time. A server that does not answer on its name is retried right away on its IP address. A server that does not answer within 20 minutes is stopped and reported with the step it was stuck at, so one slow server never holds up the scan. What stays unreachable is listed with the reason, so nothing silently drops off.
 - **Knows the patches.** It checks the .NET update of 8 December and the Windows out-of-band update of 10 December down to the build number for Server 2016, 2019, 2022 and 2025, whether the server rebooted afterwards, and whether it was patched before the deadline.
 - **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys, IIS modules, WMI and Temporary ASP.NET Files, programs started by the web server, cleared logs, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr, Bitdefender, Unit 42 and others, up to 15 December. [The full list is below](#what-it-checks).
-- **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. The nightly probes of your own vulnerability scanner (OpenVAS, Nessus, Qualys: path traversal to `win.ini` and the like), lines with only a very long URL or a cookieless token are counted apart and do not inflate the attempts. The dashboard also says so when all attempts come from an internal address.
+- **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. The nightly probes of your own vulnerability scanner (OpenVAS, Nessus, Qualys: path traversal to `win.ini` and the like), lines with only a very long URL or a cookieless token are counted apart and do not inflate the attempts.
 - **Gentle on the server.** It runs at below-normal priority and streams the logs line by line, reading each file once, so memory stays around 200 MB however large the logs are. At most 5 GB of logs per server (`-MaxLogGB`); the quick run skips the logs.
 - **Changes nothing.** The check only reads. It installs nothing, writes nothing on the servers and never shows a secret: of a machineKey it only reports *that* one is set.
 - **One file to send.** Every scan produces one zip with all results, an overview and the log. The engineer sends that file to the SOC.
-- **One dashboard for the SOC.** A single HTML file that works offline. Drag the zips in and see every customer at once, in plain words: what needs to happen now, what needs a look, and what is fine. Printable reports per customer that start with three answers: has the customer been hacked, what did we see, and what has to happen (with the server names per step). CSV export, backups. The data stays in your browser.
-
-<p align="center">
-  <img src="docs/images/dashboard-drawer.png" alt="Server details in plain words: what is going on, what to do, and the question whether the server can be reached from the internet" width="92%">
-</p>
 
 ## How it works
 
 ```
- IIS-Check Scanner                             IIS-Check Dashboard
- (engineer at the customer)                    (SOC)
- ─────────────────────────────                 ───────────────────
+ IIS-Check Scanner
+ (engineer at the customer)                    SOC
+ ─────────────────────────────                 ───
  Start IIS-Check.cmd
    │  finds the servers (AD and/or network range)
    │  checks them all at once over WinRM
    ▼
- IIS-Check_<customer>_<date_time>.zip  ──────►  IIS-Check-Dashboard.html
-   (one file per scan)                           drag the zips in:
-                                                 overview, filters,
-                                                 report per customer
+ IIS-Check_<customer>_<date_time>.zip  ──────►  assessment and
+   (one file per scan, with an overview)          report per customer
 ```
 
 ### IIS-Check Scanner (for the engineer)
@@ -101,15 +84,6 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 
 **Requirements:** Windows PowerShell 5.1 on the computer you run it from (built into Windows Server 2016 and later), WinRM enabled on the servers (the default), and an account with local administrator rights on them, such as a domain admin. Nothing to install.
 
-### IIS-Check Dashboard (for the SOC)
-
-1. Download **[IIS-Check-Dashboard.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Dashboard.zip)**, unzip it and open `IIS-Check-Dashboard.html` in Edge or Chrome.
-2. Drag one or more result zips onto the page.
-3. Start with **What needs to happen** on the overview. Click a server to see in plain words what is going on and what to do, fill in whether it can be reached from the internet, and print a report per customer.
-
-<p align="center">
-  <img src="docs/images/dashboard-servers.png" alt="The Servers tab: every server with its result, what is going on and what to do" width="92%">
-</p>
 
 ## What it checks
 
@@ -152,7 +126,7 @@ All KB numbers, build limits, hashes, IPs and patterns sit at the top of the scr
 
 ## Results
 
-The dashboard and the report put every server in one of three groups.
+Every server ends up in one of three groups.
 
 | Group | Result | What it means | What to do |
 |---|---|---|---|
@@ -160,7 +134,7 @@ The dashboard and the report put every server in one of three groups.
 | | Update missing | A security update for these vulnerabilities is not installed | Install the December updates today and restart |
 | | Windows 2012, no update | Windows Server 2012 with a website: no update exists | Take it off the internet today, plan to replace it |
 | | Restart needed | Update installed, but it only works after a restart | Restart today |
-| **Look into** | Updated late | Updated after attacks had started (deadlines 9 Dec 08:00 for .NET, 11 Dec 08:00 for Windows) | Fill in whether it can be reached from the internet. No: done. Yes or not sure: the SOC checks it for a break-in |
+| **Look into** | Updated late | Updated after attacks had started (deadlines 9 Dec 08:00 for .NET, 11 Dec 08:00 for Windows) | Find out whether it can be reached from the internet. No: done. Yes or not sure: the SOC checks it for a break-in |
 | | Not checked | No result from this server | Find out why and check it again |
 | **Nothing to do** | Done | Updated in time, or late but not reachable from the internet | Nothing |
 | | Not affected | No IIS website with ASP.NET, and no other program using HTTP.sys with HTTP/2 or HTTP/3 (or that one is patched) | Nothing |
@@ -238,12 +212,9 @@ IIS-Check-Scanner/             = IIS-Check-Scanner.zip, for the engineer
     Test-IISVulnerability.ps1    the check on one server
     Merge-IISOverview.ps1        merge overviews
   Examples/servers-example.txt
-IIS-Check-Dashboard/           = IIS-Check-Dashboard.zip, for the SOC (plus docs/ as Documentation)
-  IIS-Check-Dashboard.html
-  README.txt
-docs/                          research, MSP approach, KQL and images
+docs/                          research, MSP approach and KQL
 testlab/                       fake IOCs for a test server
-Build-Package.ps1              builds IIS-Check-Scanner.zip and IIS-Check-Dashboard.zip
+Build-Package.ps1              builds IIS-Check-Scanner.zip
 ```
 
 ## License
