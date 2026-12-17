@@ -26,6 +26,10 @@
 
 ## What's new
 
+**1.9.7 (17 December)**
+- **Windows Server 2012 with IIS but without ASP.NET** now gets status 4 (cannot be patched) instead of 2 (update missing): there is no Windows update for 2012. The overview also corrects results of older scanner versions
+- ASP.NET is also recognised by the managed IIS engine (`webengine4.dll`) in `applicationHost.config`
+
 **1.9.6 (17 December)**
 - **Internet exposure from the scan itself:** public client addresses (and `X-Forwarded-For`) in the IIS and HTTPERR logs, known internet exploit sources and a public IP on a network adapter give each server `Yes`, `Likely`, `No evidence` or `Unknown`, with the evidence. The overview uses `Yes` when nobody filled in the question by hand; a manual answer always wins
 

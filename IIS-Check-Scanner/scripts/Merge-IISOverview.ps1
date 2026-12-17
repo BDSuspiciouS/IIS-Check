@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.6 - 2026-12-16. Only reads the input; only writes in the output folder.
+    Version 1.9.7 - 2026-12-17. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -118,6 +118,9 @@ foreach ($key in $latest.Keys) {
     $dmz = if ($e -and $e.DMZ) { $e.DMZ } else { 'Unknown' }
     $s = [int]$u.PreliminaryStatus
     $remarks = New-Object System.Collections.Generic.List[string]
+    # 1.9.7: Windows Server 2012 gets no update for these vulnerabilities, also not with IIS without ASP.NET
+    # (scanner 1.9.6 and older said "update missing" there)
+    if ($s -eq 2 -and $u.Is2012 -eq 'Yes') { $s = 4 }
 
     if ($s -eq 5 -and $public -eq 'No') {
         $s = 7; $remarks.Add('Updated after the deadline, but not reachable from the internet: no further action needed.')
