@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.5 - 2026-12-16. Only reads the input; only writes in the output folder.
+    Version 1.9.6 - 2026-12-16. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -114,7 +114,7 @@ $servers = New-Object System.Collections.Generic.List[object]
 foreach ($key in $latest.Keys) {
     $u = $latest[$key]
     $e = $exposureMap[$key]
-    $public = if ($e -and $e.Public) { $e.Public } else { 'Unknown' }
+    $public = if ($e -and $e.Public) { $e.Public } elseif ($u.InternetExposure -eq 'Yes') { 'Yes' } else { 'Unknown' }   # 1.9.6: the scan's own evidence
     $dmz = if ($e -and $e.DMZ) { $e.DMZ } else { 'Unknown' }
     $s = [int]$u.PreliminaryStatus
     $remarks = New-Object System.Collections.Generic.List[string]
@@ -144,7 +144,8 @@ foreach ($key in $latest.Keys) {
     }
     if ($s -eq 6) { foreach ($i in ($iocs | Select-Object -First 3)) { $remarks.Add("Found: $i") } }
     if ($s -eq 2 -and $u.HttpSysOtherApps -and "$($u.StatusText)" -match 'HTTP\.sys without IIS') { $remarks.Add("No IIS, but $($u.HttpSysOtherApps) uses the Windows web component HTTP.sys, which can be attacked until the update is installed.") }
-    if ($s -eq 5) { $remarks.Add($(if ($public -eq 'Unknown') { 'Not known yet whether it can be reached from the internet, so we assume it can.' } else { 'Can be reached from the internet.' })) }
+    if ($s -eq 5) { $remarks.Add($(if ($public -eq 'Unknown') { 'Not known yet whether it can be reached from the internet, so we assume it can.' } elseif (-not ($e -and $e.Public) -and $u.InternetEvidence) { "Can be reached from the internet (found by the scan: $($u.InternetEvidence))." } else { 'Can be reached from the internet.' })) }
+    if ($s -in 2, 3, 4, 6 -and $u.InternetExposure -in 'Yes', 'Likely' -and -not ($e -and $e.Public)) { $remarks.Add("Reachable from the internet according to the scan: $($u.InternetEvidence).") }
     $ok = $group[$s] -eq 'ok'
     if ([int]$u.LogAttempts -gt 0) {
         if ($ok) { $remarks.Add("$($u.LogAttempts) suspicious request(s) in the web logs. Not a problem on its own, because this server is not vulnerable.") }
@@ -163,6 +164,7 @@ foreach ($key in $latest.Keys) {
         WhatIsGoingOn     = $summary
         Action            = $action[$s]
         Public            = $public
+        InternetEvidence  = $u.InternetEvidence
         ReachableUntil    = if ($e) { $e.ReachableUntil } else { '' }
         DMZ               = $dmz
         OS                = $u.OS

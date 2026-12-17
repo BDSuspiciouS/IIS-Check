@@ -26,6 +26,9 @@
 
 ## What's new
 
+**1.9.6 (17 December)**
+- **Internet exposure from the scan itself:** public client addresses (and `X-Forwarded-For`) in the IIS and HTTPERR logs, known internet exploit sources and a public IP on a network adapter give each server `Yes`, `Likely`, `No evidence` or `Unknown`, with the evidence. The overview uses `Yes` when nobody filled in the question by hand; a manual answer always wins
+
 **1.9.5 (16 December)**
 - Detects the **NemesIIS Autohunt worm** (Microsoft, 15 December): its loaders, scheduled tasks, hosts and hashes, and a server that is scanning the internet itself
 - **Exchange:** version and Emergency Mitigation Service status, for the unpatched OWA zero-day CVE-2026-145693
@@ -117,6 +120,7 @@ The check (`Test-IISVulnerability.ps1`) **only reads**.
 - HTTP/2 (TLS and cleartext) and HTTP/3, which iis2bleed needs
 - **HTTP.sys outside IIS:** iis2bleed sits in HTTP.sys, which other programs use too (ADFS, Web Application Proxy, SQL Reporting Services, WinRM over HTTPS, your own services). A server without IIS (Server 2019 or later) where such a program listens over HTTPS (HTTP/2) and the iis2bleed update is missing gets status 2, with the program in the notes
 - App pools running as LocalSystem, and whether a machineKey is set explicitly
+- **Internet exposure:** whether requests from the internet reach the server, judged from public client addresses and `X-Forwarded-For` in the newest 100 MB of IIS and HTTPERR logs, requests from known exploit sources and a public IPv4 address on a network adapter. `No evidence` is not `No`: a reverse proxy hides the real clients (the scan says so when all requests come from one to three internal addresses), and an organisation that uses public address ranges internally can show as `Yes`. Only a scan from outside gives certainty
 - App pools with a stored account (the password is in `applicationHost.config`: rotate it when the server is suspect)
 
 **Traces of a break-in (IOCs)**
