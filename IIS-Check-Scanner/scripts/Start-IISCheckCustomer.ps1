@@ -43,7 +43,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.7 - 2026-12-17. Tested in a test lab with a domain, unpatched, patched and
+    Version 1.9.8 - 2026-12-17. Tested in a test lab with a domain, unpatched, patched and
     unreachable servers. Requires WinRM to the servers and an account with local administrator rights.
     Only scan network segments of the customer itself and with the customer's permission.
 #>
@@ -124,7 +124,7 @@ function Invoke-PortScan([string[]]$addresses, [int[]]$ports, [int]$waitMs = 800
 $null = New-Item -ItemType Directory -Path $OutputPath -Force
 $startTime = Get-Date
 Write-Host "IIS-Check Scanner - customer: $Customer" -ForegroundColor White
-Write-Host "Script: Batikan Dulger - version 1.9.7 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
+Write-Host "Script: Batikan Dulger - version 1.9.8 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
 
 # ============================================================
 # STEP 1 - Find servers

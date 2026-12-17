@@ -26,6 +26,10 @@
 
 ## What's new
 
+**1.9.8 (17 December)**
+- New IOCs: local listeners on ports 18445 and 19443 used by NemesIIS attacker tooling (Arctic Wolf), and PrintNotifyPotato (`pnp46.exe`) and CoercedPotato as files and Defender detections (Field Effect)
+- `w3wp.exe` running the Visual Basic compiler `vbc.exe` is reported as a second look: every NemesIIS exploitation so far starts this way (Unit 42), but ASP.NET also does it for Visual Basic pages
+
 **1.9.7 (17 December)**
 - **Windows Server 2012 with IIS but without ASP.NET** now gets status 4 (cannot be patched) instead of 2 (update missing): there is no Windows update for 2012. The overview also corrects results of older scanner versions
 - ASP.NET is also recognised by the managed IIS engine (`webengine4.dll`) in `applicationHost.config`
