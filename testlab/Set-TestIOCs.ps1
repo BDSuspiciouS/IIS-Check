@@ -1,5 +1,5 @@
 ﻿<#
-  Author: Batikan Dulger - test lab IIS vulnerabilities, 2026-12-14 (v2: extended IOCs)
+  Author: Batikan Dulger - test lab IIS vulnerabilities, 2026-12-14 (v2: extended IOCs; v4 2026-12-18: IOCs of 1.9.9)
   Runs INSIDE the test VM. Places harmless fake indicators, or removes them with -Cleanup.
   - All "files" are text files; nothing is executed.
   - The fake webshells contain only text in an HTML comment: IIS executes nothing of it.
@@ -26,7 +26,12 @@ $files = @(
     'C:\ProgramData\WinHost\winhost.exe',
     "$adminProfile\AppData\Local\Temp\kh_of1a2b",
     'C:\Windows\Temp\svchost.exe_0.b64',
-    'C:\inetpub\wwwroot\testapp\inject_memshell.aspx'
+    'C:\inetpub\wwwroot\testapp\inject_memshell.aspx',
+    # v4 (IIS-Check 1.9.9): Elastic and Field Effect names, fixed path under %PUBLIC%
+    'C:\Windows\Temp\nms123456.txt',
+    'C:\Users\Public\Music\rns.exe',
+    'C:\inetpub\wwwroot\testapp\settings_prod_x1.aspx',
+    'C:\inetpub\wwwroot\testapp\about.aspx'
 )
 $folder = 'C:\ProgramData\DeviceHealth_0123456789'
 $hosts = 'C:\Windows\System32\drivers\etc\hosts'
@@ -44,6 +49,7 @@ if ($Cleanup) {
     Unregister-ScheduledTask -TaskName 'WinComponentJVHZF' -Confirm:$false
     Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WinHealthMonitor'
     Remove-LocalUser -Name 'svc32'
+    Unregister-ScheduledTask -TaskName 'WindowsTask' -Confirm:$false
     (Get-Content $hosts) | Where-Object { $_ -notmatch 'IOC-TEST' } | Set-Content $hosts -Encoding ASCII
     Clear-DnsClientCache
     'Fake IOCs removed'
@@ -74,6 +80,10 @@ Disable-ScheduledTask -TaskName 'WinComponentJVHZF' | Out-Null
 Set-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WinHealthMonitor' -Value 'cmd.exe /c echo IOC-TEST'
 New-LocalUser -Name 'svc32' -Password $pw -Description 'IOC-TEST' | Out-Null
 Disable-LocalUser -Name 'svc32'
+# v4 (IIS-Check 1.9.9): WinHost miner task name (Elastic), wrapper marker in a text-only page, disabled
+Register-ScheduledTask -TaskName 'WindowsTask' -Action $taskAction -Description 'IOC-TEST' | Out-Null
+Disable-ScheduledTask -TaskName 'WindowsTask' | Out-Null
+Set-Content 'C:\inetpub\wwwroot\testapp\about.aspx' '<html><body>About<!-- IOC-TEST NEMESIIS-RUN:OK --></body></html>'
 
 # Attacker domain only locally (hosts file), then look it up once so it is in the DNS cache
 if (-not (Select-String -Path $hosts -Pattern 'IOC-TEST' -Quiet)) { Add-Content $hosts "`r`n127.0.0.2 test.888317.xyz # IOC-TEST" -Encoding ASCII }
@@ -98,6 +108,8 @@ New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
     # v3: known exploit source (attempt, not an IOC), new NemesIIS log string, cookieless token
     '2026-12-11 04:10:00 10.0.0.10 GET /owa/ - 80 - 67.220.72.79 Mozilla/5.0 - 404 0 2 3',
     '2026-12-11 04:12:00 10.0.0.10 GET /Shared+Sub+New/default.aspx - 80 - 203.0.113.50 Mozilla/5.0+(compatible;+exposure-check) - 404 0 2 3',
-    '2026-12-11 04:20:00 10.0.0.10 GET /testapp/(S(abc123))/default.aspx - 80 - 10.0.0.6 Mozilla/5.0 - 200 0 0 8'
+    '2026-12-11 04:20:00 10.0.0.10 GET /testapp/(S(abc123))/default.aspx - 80 - 10.0.0.6 Mozilla/5.0 - 200 0 0 8',
+    # v4: user agent of the NemesIIS Autohunt worm (Microsoft)
+    '2026-12-16 05:00:00 10.0.0.10 POST /post.php - 80 - 203.0.113.77 autohunt/1.0 - 404 0 2 3'
 ) | Set-Content $log -Encoding ASCII
 'Fake IOCs placed'
