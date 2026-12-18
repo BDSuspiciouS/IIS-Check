@@ -1,6 +1,6 @@
-IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
+﻿IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.9.8 - 2026-12-17
+Author: Batikan Dulger - version 1.9.9 - 2026-12-18
 ==========================================================================
 
 IN SHORT
@@ -16,6 +16,14 @@ IN SHORT
 
   On an IOC hit (red/white on the screen): call the SOC straight away,
   do not wait for the result file.
+
+NEWEST INDICATORS (IOCs)
+  At every start the scanner fetches the newest signed IOC list from GitHub,
+  so you do NOT need to download the scanner again for new IOCs. The screen
+  shows which list is used ('IOC list: 2026-12-18.1 (online)').
+  No internet on this server: the copy from the last run (folder IOC-cache)
+  or the list built into the script is used. The servers themselves need no
+  internet. A red warning about an invalid signature: tell the SOC.
 
 MENU
   1  Active Directory   All enabled Windows servers that were active or new

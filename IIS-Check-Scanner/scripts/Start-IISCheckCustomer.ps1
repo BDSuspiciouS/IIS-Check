@@ -43,7 +43,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.8 - 2026-12-17. Tested in a test lab with a domain, unpatched, patched and
+    Version 1.9.9 - 2026-12-18 (fetches the signed online IOC list once and hands it to every server). 1.9.8 - 2026-12-17. Tested in a test lab with a domain, unpatched, patched and
     unreachable servers. Requires WinRM to the servers and an account with local administrator rights.
     Only scan network segments of the customer itself and with the customer's permission.
 #>
@@ -124,7 +124,7 @@ function Invoke-PortScan([string[]]$addresses, [int[]]$ports, [int]$waitMs = 800
 $null = New-Item -ItemType Directory -Path $OutputPath -Force
 $startTime = Get-Date
 Write-Host "IIS-Check Scanner - customer: $Customer" -ForegroundColor White
-Write-Host "Script: Batikan Dulger - version 1.9.8 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
+Write-Host "Script: Batikan Dulger - version 1.9.9 - $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -ForegroundColor DarkGray
 
 # ============================================================
 # STEP 1 - Find servers
@@ -256,6 +256,55 @@ $targets = @(foreach ($t in ($targets | Sort-Object @{ e = { [int]($_.Address -a
     if ($t.Address) { $byAddress[$t.Address] = $t.Key }
     $t
 })
+# ============================================================
+# 1.9.9: ONLINE IOC LIST
+# Fetched once here (servers often have no internet) and handed to every server. Only used when the
+# signature matches the public key in Test-IISVulnerability.ps1. A valid list is kept in IOC-cache next
+# to the scripts, for runs without internet. Without any list, the servers use their built-in list.
+# ============================================================
+$feedJson = ''; $feedSig = ''; $feedState = ''
+$feedCache = Join-Path (Split-Path $PSScriptRoot -Parent) 'IOC-cache'
+$feedKey = if ([IO.File]::ReadAllText($checkScript) -match "\`$IOCFeedPublicKey = '([^']+)'") { $Matches[1] } else { '' }
+$feedBase = if ([IO.File]::ReadAllText($checkScript) -match "\`$IOCFeedBaseUrl = '([^']+)'") { $Matches[1] } else { '' }
+function Test-FeedSignature([string]$text, [string]$signature) {
+    try {
+        $canonical = $text.TrimStart([char]0xFEFF).Replace("`r`n", "`n").TrimEnd()
+        $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider
+        $rsa.PersistKeyInCsp = $false
+        $rsa.FromXmlString($feedKey)
+        $ok = $rsa.VerifyData([Text.Encoding]::UTF8.GetBytes($canonical), 'SHA256', [Convert]::FromBase64String($signature.Trim()))
+        $rsa.Clear(); $ok
+    } catch { $false }
+}
+if ($feedKey -and $feedBase) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]3072
+        $wc = New-Object Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8; $wc.Headers.Add('User-Agent', 'IIS-Check')
+        $j = $wc.DownloadString("$feedBase/iocs.json"); $s = $wc.DownloadString("$feedBase/iocs.json.sig")
+        if (Test-FeedSignature $j $s) {
+            $feedJson = $j; $feedSig = $s; $feedState = 'online'
+            $null = New-Item -ItemType Directory -Path $feedCache -Force
+            [IO.File]::WriteAllText((Join-Path $feedCache 'iocs.json'), $j, (New-Object Text.UTF8Encoding $false))
+            [IO.File]::WriteAllText((Join-Path $feedCache 'iocs.json.sig'), $s, (New-Object Text.UTF8Encoding $false))
+        } else { Write-Host '  WARNING: online IOC list has an invalid signature and is NOT used. Report this to the SOC.' -ForegroundColor Red }
+    } catch { }
+    if (-not $feedJson -and (Test-Path (Join-Path $feedCache 'iocs.json.sig'))) {
+        $j = [IO.File]::ReadAllText((Join-Path $feedCache 'iocs.json')); $s = [IO.File]::ReadAllText((Join-Path $feedCache 'iocs.json.sig'))
+        if (Test-FeedSignature $j $s) { $feedJson = $j; $feedSig = $s; $feedState = 'cache (no internet)' }
+    }
+}
+if ($feedJson) {
+    $feedInfo = $feedJson.TrimStart([char]0xFEFF) | ConvertFrom-Json
+    Write-Host "  IOC list: $($feedInfo.version) ($feedState) on top of the built-in list" -ForegroundColor DarkGray
+    $mine = if ([IO.File]::ReadAllText($checkScript) -match "\`$ScriptVersion = '([\d.]+)'") { $Matches[1] } else { '0' }
+    try {
+        if ($feedInfo.latestScriptVersion -and [version]$feedInfo.latestScriptVersion -gt [version]$mine) {
+            Write-Host "  A newer IIS-Check is available: $($feedInfo.latestScriptVersion) (you have $mine). Download it from GitHub; the IOCs are already up to date." -ForegroundColor Yellow
+        }
+    } catch { }
+} else {
+    Write-Host '  IOC list: built-in only (online list not reachable and no cached copy)' -ForegroundColor DarkGray
+}
 Write-Step "Step 2 - Check on $($targets.Count) servers, $ThrottleLimit at a time$(if ($Quick) { ' (quick run, without log scan)' })"
 if ($skipped.Count) { Write-Host "  Same address as another server, checked once (cluster name or alias): $($skipped -join ', ')" -ForegroundColor DarkGray }
 Write-Host "  A server that does not answer within $ServerTimeoutMinutes minutes is stopped and reported without result." -ForegroundColor DarkGray
@@ -287,7 +336,7 @@ function Start-Round([string[]]$computers, [bool]$retryAllowed, [int]$throttle) 
     $params = @{
         ComputerName  = $computers
         FilePath      = $checkScript
-        ArgumentList  = @($Customer, '', [datetime]'2026-12-07', 5, $true, [bool]$Quick, [string[]]@(), [bool]$DebugMode)
+        ArgumentList  = @($Customer, '', [datetime]'2026-12-07', 5, $true, [bool]$Quick, [string[]]@(), [bool]$DebugMode, $feedJson, $feedSig, $false)
         ThrottleLimit = $throttle
         SessionOption = (New-PSSessionOption -OpenTimeout 30000 -OperationTimeout (($ServerTimeoutMinutes + 5) * 60000))
         AsJob         = $true

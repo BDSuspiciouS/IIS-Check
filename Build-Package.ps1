@@ -7,7 +7,7 @@
     The test lab, passwords and results are NOT included.
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.8 - 2026-12-17
+    Version 1.9.9 - 2026-12-18
 #>
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot

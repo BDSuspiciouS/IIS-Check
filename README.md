@@ -11,7 +11,7 @@
 <p align="center">
   <b>Find every vulnerable and breached IIS server, at every customer, in one afternoon.</b><br>
   IIS-Check finds your Windows servers, checks them all at once for NemesIIS, iis2bleed and CVE-2026-105519,<br>
-  hunts for traces of a break-in, and hands the SOC one file per customer. Read-only, nothing to install, no cloud.
+  hunts for traces of a break-in, and hands the SOC one file per customer. Read-only, nothing to install,<br>and always the newest indicators: a signed IOC list is fetched at every run, with a built-in list for servers without internet.
 </p>
 
 <p align="center">
@@ -25,6 +25,12 @@
 | **IIS-Check Scanner** | the engineer at the customer | [IIS-Check-Scanner.zip](https://github.com/BDSuspiciouS/IIS-Check/releases/latest/download/IIS-Check-Scanner.zip) | Unzip, double-click `Start IIS-Check.cmd`, send the result file to the SOC |
 
 ## What's new
+
+**1.9.9 (18 December)**
+- **Always the newest IOCs, without downloading the scanner again.** Every run fetches a signed IOC list ([feed/iocs.json](feed/iocs.json)) from this repository. The scanner fetches it once on the engineer's PC and hands it to every server, so servers without internet get it too. A copy is kept in `IOC-cache` for runs without internet. The full list is also built into the script: without internet and without a cached copy, the check runs as before. See [The IOC list](#the-ioc-list)
+- The overview gets a column `IOCList`: which list each server was checked with
+- **iis2bleed is now actively exploited:** Microsoft confirmed exploitation and CISA added CVE-2026-145705 to the KEV catalog on 16 December. Servers that miss the update of 8 December already got status 2; after patching, also **replace the machineKey** (a leaked key stays valid)
+- New IOCs (Elastic, Field Effect, Microsoft, up to 16 December): 10 hashes (WinHost miner, NetExec, the D1-D4 loaders), wrapper markers `NEMESIIS-RUN:OK`, `NEMESIIS-DL:`, `ARTEX-AVK-`, `__NO_WEBCONFIG__`, payload names (`zz.exe`, `cfa64.exe`, `m25.exe`, `ms-render.exe`, `rns.exe`, `runtime.dll`, ...), the worm user agent `autohunt`, task `WindowsTask`, webshells `settings_prod_*.aspx`, a Defender exclusion for `comsvcs.dll`, `dllhost.exe` outside System32, and Defender `Trojan:Win64/Convagent.DA/DB`
 
 **1.9.8 (17 December)**
 - New IOCs: local listeners on ports 18445 and 19443 used by NemesIIS attacker tooling (Arctic Wolf), and PrintNotifyPotato (`pnp46.exe`) and CoercedPotato as files and Defender detections (Field Effect)
@@ -54,7 +60,7 @@ All changes: [releases](https://github.com/BDSuspiciouS/IIS-Check/releases)
 | CVE | Name | What it is | Fixed by |
 |---|---|---|---|
 | CVE-2026-142748 | **NemesIIS** | Code injection in ASP.NET on .NET Framework: take over the server without logging in | .NET update of 8 December |
-| CVE-2026-145705 | **iis2bleed** | HTTP.sys reads past its buffer on HTTP/2 and HTTP/3 multi-range requests, so `web.config` and other files can leak | Windows cumulative update of 8 December (or the out-of-band update of 10 December) |
+| CVE-2026-145705 | **iis2bleed** | HTTP.sys reads past its buffer on HTTP/2 and HTTP/3 multi-range requests, so `web.config` and other files can leak. **Actively exploited** since 16 December (Microsoft, CISA KEV) | Windows cumulative update of 8 December (or the out-of-band update of 10 December) |
 | CVE-2026-105519 | – | Bypass of access rules with ASP.NET Forms authentication | Windows out-of-band update of 10 December |
 
 Related, but not one of the three: **CVE-2026-145693**, an actively exploited cross-site scripting flaw in Exchange OWA with **no patch yet**. IIS-Check reports the Exchange version and whether the mitigation can be applied (EEMS on Exchange SE, EOMT on 2016 and 2019).
@@ -70,6 +76,7 @@ For each server IIS-Check answers four questions: **Is it vulnerable? Is it patc
 - **Hunts for a break-in, not just missing patches.** Known attacker files and accounts, SHA-256 hashes, webshells by name *and* by content, persistence in scheduled tasks, Run keys, IIS modules, WMI and Temporary ASP.NET Files, programs started by the web server, cleared logs, disguised processes, miners, ransomware, connections to attacker IPs and attacker domains in the DNS cache. Indicators from NCSC, Rapid7, Kaseya, Field Effect, watchTowr, Bitdefender, Unit 42, Microsoft, Sophos and others, up to 16 December. [The full list is below](#what-it-checks).
 - **Reads the IIS logs, and tells attempts from noise.** NemesIIS attack patterns, attacker hosts, known exploit sources and the iis2bleed fingerprint (a 404 on `WEB~1.CON` followed by a 206 from the same client) count as attempts, per kind and with the top source addresses. The nightly probes of your own vulnerability scanner (OpenVAS, Nessus, Qualys: path traversal to `win.ini` and the like), lines with only a very long URL or a cookieless token are counted apart and do not inflate the attempts.
 - **Gentle on the server.** It runs at below-normal priority and streams the logs line by line, reading each file once, so memory stays around 200 MB however large the logs are. At most 5 GB of logs per server (`-MaxLogGB`); the quick run skips the logs.
+- **Always the newest indicators.** At every run the scanner fetches the signed IOC list from this repository and checks every server with it. New indicators reach every engineer the same day, without a new download. No internet: the copy from the last run, or the list built into the script.
 - **Changes nothing.** The check only reads. It installs nothing, writes nothing on the servers and never shows a secret: of a machineKey it only reports *that* one is set.
 - **One file to send.** Every scan produces one zip with all results, an overview and the log. The engineer sends that file to the SOC.
 
@@ -197,6 +204,25 @@ scripts\Merge-IISOverview.ps1 -InputPath \\share\IISCheck -Recurse
 |---|---|
 | `-Quick $true` | Skip the logs and data volumes |
 | `-ExtraHashes 'HASH=description', ...` | Look for extra SHA-256 hashes, for example from a new NCSC list |
+| `-OnlineIOC $false` | Do not fetch the IOC list (run on its own, e.g. through the RMM). The built-in list is used |
+
+## The IOC list
+
+The indicators live in two places:
+
+- **Built into `Test-IISVulnerability.ps1`:** the complete list at the time of the release. This always works, also without internet.
+- **[feed/iocs.json](feed/iocs.json) in this repository:** indicators added after the release. It can only **add** to the built-in list, never remove from it.
+
+How it is used:
+
+1. `Start-IISCheckCustomer.ps1` (the menu) fetches `iocs.json` and `iocs.json.sig` from GitHub once, on the engineer's PC.
+2. It checks the **signature** against the public key in `Test-IISVulnerability.ps1`. A list with a wrong signature is refused, with a red warning: someone who could change this repository still cannot push a list without the private key, which is not in the repository.
+3. A valid list is kept in `IOC-cache` next to the scripts and handed to every server over WinRM. The servers themselves need no internet.
+4. `Test-IISVulnerability.ps1` run on its own (RMM) fetches the list itself, waits at most 8 seconds, and otherwise uses its built-in list.
+5. Every entry is checked before use (a hash must be a hash, an address an address, a path may only start with `%windir%`, `%ProgramData%`, `%PUBLIC%` or `%SystemDrive%`, a pattern must be short and safe). Invalid entries are skipped and counted in the notes.
+6. The result of every server says which list was used: `IOCList` = `2026-12-18.1 (from scanner)`, `(online)`, or `built-in 2026-12-18.1`.
+
+The list only holds data, never code. To update it: edit `feed/iocs.json`, raise `version`, run `tools\Sign-IOCFeed.ps1` on the machine that has the signing key, and commit both files.
 
 ## Test it yourself
 

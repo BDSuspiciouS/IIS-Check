@@ -22,7 +22,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.8 - 2026-12-17. Only reads the input; only writes in the output folder.
+    Version 1.9.9 - 2026-12-18 (column IOCList: which IOC list each server was checked with). 1.9.8 - 2026-12-17. Only reads the input; only writes in the output folder.
 #>
 [CmdletBinding()]
 param(
@@ -190,6 +190,7 @@ foreach ($key in $latest.Keys) {
         Remarks           = ($remarks -join ' | ')
         ScriptNotes       = $u.Notes
         CheckedAt         = $u.Timestamp
+        IOCList           = $u.IOCList
     })
 }
 
@@ -211,7 +212,7 @@ if ($expected.Count) {
                 Customer = $v.Customer; Server = $v.Server; Status = 1; StatusText = $statusName[1]; WhatIsGoingOn = (Get-PlainError $unreachable[(Get-Key $v.Customer $v.Server)]); Action = $action[1]
                 Public = ''; ReachableUntil = ''; DMZ = ''; OS = ''; Products = ''; DotNetOK = ''; OobOK = ''
                 RebootAfterPatch = ''; OnTime = ''; LastReboot = ''; IOCCount = ''; IOCDetails = ''
-                LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = ''; ScriptNotes = ''; CheckedAt = ''
+                LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = ''; ScriptNotes = ''; CheckedAt = ''; IOCList = ''
             })
         }
     }
@@ -228,7 +229,7 @@ foreach ($k in @($unreachable.Keys)) {
         Customer = $cust; Server = $srv; Status = 1; StatusText = $statusName[1]; WhatIsGoingOn = (Get-PlainError $unreachable[$k]); Action = $action[1]
         Public = ''; ReachableUntil = ''; DMZ = ''; OS = ''; Products = ''; DotNetOK = ''; OobOK = ''
         RebootAfterPatch = ''; OnTime = ''; LastReboot = ''; IOCCount = ''; IOCDetails = ''
-        LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = ''; ScriptNotes = ''; CheckedAt = ''
+        LogAttempts = ''; LogKinds = ''; LogTopSources = ''; LogOther = ''; Iis2bleedPatched = ''; FormsAuthApps = ''; Http2Tls = ''; HttpSysOtherApps = ''; Remarks = ''; ScriptNotes = ''; CheckedAt = ''; IOCList = ''
     })
 }
 # ---- Per customer -----------------------------------------------------------
