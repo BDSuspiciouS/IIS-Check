@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Signs the IOC list (feed\iocs.json) so IIS-Check accepts it, or creates a new signing key.
 
@@ -24,7 +24,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.9 - 2026-12-18
+    Version 1.9.10 - 2026-12-21 (also checks the SHA-1 list)
 #>
 [CmdletBinding()]
 param(
@@ -69,6 +69,9 @@ if ($feed.format -ne 1) { throw 'Feed: "format" must be 1' }
 if ("$($feed.version)" -notmatch '^\d{4}-\d{2}-\d{2}\.\d+$') { throw 'Feed: "version" must look like 2026-12-18.1' }
 foreach ($h in $feed.hashes.PSObject.Properties) {
     if ($h.Name -notmatch '^[0-9A-Fa-f]{64}$') { throw "Feed: not a SHA-256 hash: $($h.Name)" }
+}
+foreach ($h in $feed.sha1Hashes.PSObject.Properties) {   # 1.9.10
+    if ($h.Name -notmatch '^[0-9A-Fa-f]{40}$') { throw "Feed: not a SHA-1 hash: $($h.Name)" }
 }
 foreach ($p in @($feed.fileNamePatterns) + @($feed.webshellMarkers) + @($feed.webshellNamePatterns)) {
     if ($p) { $null = New-Object regex ([string]$p) }   # throws on an invalid pattern
