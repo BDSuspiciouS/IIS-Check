@@ -26,6 +26,11 @@
 
 ## What's new
 
+**IOC list 2026-12-22.1 (22 December), no new download needed for 1.9.9 and later**
+
+- 30 new file hashes (the 5 SHA-1 hashes need 1.9.10), 6 payload and C2 hosts, 37 exploit sources, and new file and webshell names (Datadog, Huntress, Arctic Wolf, Cynet, Field Effect, Previdian, Sophos)
+- Markers of the in-memory backdoor **NemMod** (`X-Nem`, `NEM:OK`, `NEM:FAIL`)
+
 **1.9.10 (21 December)**
 - New IOCs from Talos, watchTowr, Sophos, Field Effect and Unit 42 (up to 17 December): 13 SHA-256 hashes (Talos payloads; watchTowr Gh0st RAT downloader `1hu1.exe`, implant `Online.dll`, miner dropper `inst178490.hta`, poller `p.ps1`, XMRig), 11 payload and stager hosts, 12 exploit sources, 17 domains (Sophos payload, MeshAgent and out-of-band hosts, the `supportxmr.com` mining pool), payload names (`Windows_Time_update.exe`, `m63.exe`, `dlllhost.exe`, `extract64.exe`, `.dsync_rs.cache`, ...), webshells `win_upd.aspx`, `nx.aspx`, `nmx.aspx`, `w.aspx`, `iis_webshell.aspx` and `C:\ProgramData\b\p.ps1`
 - **SHA-1 hashes:** Sophos publishes its NemesIIS file hashes only as SHA-1. The check now also looks for 77 of those; a file is only hashed a second time when its SHA-256 is not already a hit. `-ExtraHashes` also takes SHA-1
@@ -225,7 +230,7 @@ How it is used:
 3. A valid list is kept in `IOC-cache` next to the scripts and handed to every server over WinRM. The servers themselves need no internet.
 4. `Test-IISVulnerability.ps1` run on its own (RMM) fetches the list itself, waits at most 8 seconds, and otherwise uses its built-in list.
 5. Every entry is checked before use (a hash must be a hash, an address an address, a path may only start with `%windir%`, `%ProgramData%`, `%PUBLIC%` or `%SystemDrive%`, a pattern must be short and safe). Invalid entries are skipped and counted in the notes.
-6. The result of every server says which list was used: `IOCList` = `2026-12-21.1 (from scanner)`, `(online)`, or `built-in 2026-12-21.1`.
+6. The result of every server says which list was used: `IOCList` = `2026-12-22.1 (from scanner)`, `(online)`, or `built-in 2026-12-21.1`.
 
 The list only holds data, never code. To update it: edit `feed/iocs.json`, raise `version`, run `tools\Sign-IOCFeed.ps1` on the machine that has the signing key, and commit both files.
 

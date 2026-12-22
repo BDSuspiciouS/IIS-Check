@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "version": "2026-12-21.1",
-  "published": "2026-12-21",
+  "version": "2026-12-22.1",
+  "published": "2026-12-22",
   "latestScriptVersion": "1.9.10",
   "about": "IOC list for IIS-Check (NemesIIS CVE-2026-142748, iis2bleed CVE-2026-145705, CVE-2026-105519). Only adds to the lists built into the script. Signed: iocs.json.sig. Sources per entry are in the release notes.",
   "hashes": {
@@ -27,7 +27,32 @@
     "581A0C3368A327AF66BECD559C2741D7EF92E9C52ACE9526B8F2BC8867E9CB7D": "Online.dll (Gh0st RAT implant)",
     "43ACB92C5B662F95037A3FA7CFE5FB321C4907364E120B6E13E2ED42C024BD21": "inst178490.hta (miner dropper)",
     "B4997B6A00218A8294A8E43DE523380ABCF70DA14FE68EA6EE3FF9935FAB92FE": "p.ps1 (PowerShell poller)",
-    "D2FCF28897DDC2137141D838B734664FF7592E03FCD467A433A51CB4976B4FB1": "w.exe / wx.exe (XMRig)"
+    "D2FCF28897DDC2137141D838B734664FF7592E03FCD467A433A51CB4976B4FB1": "w.exe / wx.exe (XMRig)",
+    "1F017B6C26FFC10FC4DBA80FD1156573D280C58BCB1F618A47A5F5C4B6EEE6E2": "Meterpreter DLL (Datadog)",
+    "1F9C4147E4F47EFD381759BED6B84B9D058936A0E2D07846F3264837CC1D5B0F": "jer1.exe (miner installer, Datadog)",
+    "304C528554CBE9DC262DD40CD8D1C8AEAA7FCFC748F456EA5DD86F13E7C91DD1": "1.exe / windows-check-tools.exe (Go backdoor, Datadog)",
+    "3268F269371A81DBDCE8C4EEDFFD8817C1EC2EADEC9BA4AB043CB779C2F8A5D2": "s.exe / SweetPotato.exe (Datadog)",
+    "3942C2478E7505D4BF14CBD6D7950AE80ECA21D4E074137FA564F769993391EC": "msedge.exe / fontdrvhost.exe (C2 implant, Datadog)",
+    "66B1BB67E80B9DB55F091D56F42C6E4B3C6886E928CB12A9E1F98730756C1C3A": "webshell.asp (Datadog)",
+    "BA135902EAB767B17147F7B6352FEBB81EA40B624B1E7D89D82A86CB29A89F25": "msedge.exe / fontdrvhost.exe (C2 implant, Datadog)",
+    "C41C842D9797EFA7F26197B5C878F4EAAD740F32EC482C0822578A3B8F36C112": "iis2shell.exe / svchost.exe (C2 implant, Datadog)",
+    "187589387605F7975F2C7BD087E9AF4D9599C9E8071CB121C2070B17AA9BD753": "ns2.dll (NemMod backdoor, Arctic Wolf)",
+    "27B17A1EBE7CE651ECE0CB3A4992C8E696E0D83703613ADB97F9B1446BD65768": "grs.exe (GodPotato, Cynet)",
+    "0D3F761873A729132988C52770E8AA379724E582BF37FC917C07E05BED1A7FA3": "tesst.json (miner config, Huntress)",
+    "1A7E72BA208A6BF250530FF5B7796FDA7AA23FB7DB9DDCDE0F894675B48529C0": "recovery-stage.ps1 (Huntress)",
+    "1E2D3265E4B6EB47F79A5B0AA7C81E809AECE78F302B328054DCE44BE4E11E96": "Administrator_svc.ps1 (Huntress)",
+    "29034AFDC04C9BA19B0C14C4F62AC3ADECEBD161366F4DCB511F170B47BC4FAA": "netsrv.exe (miner, Huntress)",
+    "3759C83512FB5E5012177285393A5DDCC3B221CA426373DA997D5DD7DC029ADB": "f / s (miner install script, Huntress)",
+    "5CA0E85CCAE777EE3E0FFCF3588BC7FE03229753F4E9E49331426EF7A28C1257": "payload on kaquanhao.oss (Huntress)",
+    "79B3B8B1760BB33A4040D6C4C7D23937492CC8805C0ED0D65BD0E942EBFE633D": "decrypted DLL (Sorry chain, Huntress)",
+    "7AE476E5512CFC5A1B8E43047FFD4E9D04B0E5D4BA80DB5E1C0F3C99F655EBFE": "FinalNimAgent.exe (Huntress)",
+    "904F2BA6D5A4D7D1987170F87D21B6D8C2CB32DC17BB2A3576E168EA2FD6DBB9": "EfsRuntime.cs.gz (system profiler, Huntress)",
+    "90A17FD47FE1042CD86AE32FBA8D9A5CCDEF6162578D9C384FE534112700FB64": "Invoke-ConPtyShell.ps1 (Huntress)",
+    "96464D68A41B787D7499302BF37CCAAC511F8C144588E299CA782F26025C6F38": "datacheck.js (Huntress)",
+    "9B37D451A5FF56A337A5398713326E98B07F70C672E3A1FD642DFC68A016D97B": "agent-windows-stable (miner dropper, Huntress)",
+    "A50D9954C0A50E5804065A8165B18571048160200249766BFA2F75D03C8CB6D0": "svchost malware (Huntress)",
+    "AF80FCD4741A28C7505B0CA378FF8C9EB25DC869031B8B7A45C574271703A063": "mrmcoreR.dll (PikaLoader, Huntress)",
+    "F0B037E52231C4E83A0EEDAC7662FF5DD968239DD24732B560EAECC45F0CC4BD": "project.xml (Sorry chain, Huntress)"
   },
   "sha1Hashes": {
     "4CA0DF84026A98D1B6DD9CD33D95A956D5A6DA2B": "m15.dll (Sophos)",
@@ -106,7 +131,12 @@
     "ECB83F1C8344C460643F6CCB950C4D274AFBB0B7": "Rust based GodPotato (Sophos)",
     "CDB8A5DA84D32DAE6A2855CB6599E5098971D520": "payload (Sophos)",
     "E3FA4ABE3F69CADB3613CEE815944FFD19751A5B": "Payload (Sophos)",
-    "93B2FBC10A13F1AE7F7D2A7FCA187E70CCF5724D": ".sorry payload FileEncryptor20.dll (decr (Sophos)"
+    "93B2FBC10A13F1AE7F7D2A7FCA187E70CCF5724D": ".sorry payload FileEncryptor20.dll (decr (Sophos)",
+    "88E8935C9F1615963A9FAB2E895DEA0FFB2E8A35": "ns2.dll (NemMod backdoor, Arctic Wolf)",
+    "DC7354F29D4C16DD1311F0FE6CCA734D297C321B": "sihosts.exe (worm, ESET)",
+    "9F958B7BC46E3F8CBF64A56523D261524F4F1D6E": "iis.exe (worm, ESET)",
+    "2890493CA9311EB0245CC0843FCB9538913933C1": "rs_32efff721d97.exe (Sophos)",
+    "FD9D2CFFCCCD01E9321154D1474A23D1BD58F438": "c2py-v5.22.zip (Sophos)"
   },
   "iocIPs": [
     "186.240.199.73",
@@ -121,7 +151,13 @@
     "221.121.2.177",
     "81.22.193.248",
     "89.39.66.235",
-    "94.183.156.20"
+    "94.183.156.20",
+    "107.149.188.45",
+    "113.20.3.196",
+    "196.251.102.210",
+    "149.56.17.168",
+    "104.243.43.115",
+    "107.150.20.229"
   ],
   "exploitSourceIPs": [
     "146.19.49.222",
@@ -137,7 +173,44 @@
     "107.172.10.154",
     "168.232.86.184",
     "185.93.68.89",
-    "176.120.22.147"
+    "176.120.22.147",
+    "192.236.152.52",
+    "188.253.112.109",
+    "47.103.211.180",
+    "69.48.229.121",
+    "69.8.136.156",
+    "92.118.204.235",
+    "146.0.236.50",
+    "43.167.217.64",
+    "146.70.14.25",
+    "95.214.181.14",
+    "103.213.248.178",
+    "143.198.171.155",
+    "64.225.113.131",
+    "58.151.88.135",
+    "34.47.245.141",
+    "34.84.39.66",
+    "34.92.109.73",
+    "45.138.12.6",
+    "45.138.12.48",
+    "64.227.72.63",
+    "165.22.200.180",
+    "188.166.120.117",
+    "178.62.234.98",
+    "167.71.76.59",
+    "178.128.246.176",
+    "178.128.254.135",
+    "159.223.230.42",
+    "68.183.1.199",
+    "188.166.51.155",
+    "178.128.255.164",
+    "167.71.66.220",
+    "167.99.45.48",
+    "178.62.233.225",
+    "167.86.122.185",
+    "5.189.159.37",
+    "103.94.227.35",
+    "43.133.180.96"
   ],
   "iocDomains": [
     "un.info.np",
@@ -159,7 +232,10 @@
     "d8264fad-071f-4138-86d3-432398fa91ef.webhook.site",
     "sss.9gvjj3.dnslog.cn",
     "alphaprod.s3.amazonaws.com/AWS/100__destined",
-    "supportxmr.com"
+    "supportxmr.com",
+    "gupdateonline.com",
+    "parsleymedia.com",
+    "ssl.aaaaaaaa.cyou"
   ],
   "suspiciousDomains": [],
   "fileNames": [
@@ -185,11 +261,26 @@
     "explorer.bat",
     "extract64.exe",
     "opayload-forged-windows-amd64.exe",
-    "cap.run-c7777b71f7b9.ps1"
+    "cap.run-c7777b71f7b9.ps1",
+    "windows-check-tools.exe",
+    "iis2shell.exe",
+    "jer1.exe",
+    "grs.exe",
+    "svchost2.exe",
+    "recovery-stage.ps1",
+    "Administrator_svc.ps1",
+    "rs_32efff721d97.exe",
+    "prvt2k7.exe",
+    "godpoto.exe",
+    "rexan.vbs",
+    "rexan2.hta",
+    "NemMod.dll"
   ],
   "fileNamePatterns": [
     "^nms\\d{6}\\.txt$",
-    "^\\.k-\\d{1,3}(\\.\\d{1,3}){3}_\\d+"
+    "^\\.k-\\d{1,3}(\\.\\d{1,3}){3}_\\d+",
+    "^nem_[0-9a-f]{8}\\.txt$",
+    "^p\\d{6,8}\\.hta$"
   ],
   "filePaths": [
     "%PUBLIC%\\Music\\rns.exe",
@@ -197,7 +288,8 @@
   ],
   "listenPorts": [],
   "logPatterns": [
-    "autohunt"
+    "autohunt",
+    "nemesiis-auditor"
   ],
   "webshellMarkers": [
     "NEMESIIS-RUN:OK",
@@ -206,14 +298,19 @@
     "ARTEX-AVK-",
     "~~DA~~",
     "__NO_WEBCONFIG__",
-    "@@\\w+:\\d+:[BE]@@"
+    "@@\\w+:\\d+:[BE]@@",
+    "X-Nem[\"\\s:]",
+    "\\bNEM:(OK|FAIL)\\b"
   ],
   "webshellNames": [
     "win_upd.aspx",
     "nx.aspx",
     "nmx.aspx",
     "w.aspx",
-    "iis_webshell.aspx"
+    "iis_webshell.aspx",
+    "default_ojps.ashx",
+    "nxw3b.aspx",
+    "cache_y3rso1.aspx"
   ],
   "webshellNamePatterns": [
     "^settings_prod_.*\\.aspx$"
@@ -232,7 +329,12 @@
     "cfa64.exe",
     "ms-render.exe",
     "rns.exe",
-    "nxc.exe"
+    "nxc.exe",
+    "windows-check-tools.exe",
+    "iis2shell.exe",
+    "jer1.exe",
+    "grs.exe",
+    "svchost2.exe"
   ],
   "defenderThreats": [
     "Convagent\\.D[AB]"
