@@ -11,7 +11,7 @@
 
 .NOTES
     Author: Batikan Dulger
-    Version 1.9.10 - 2026-12-21 (new IOCs, SHA-1 hashes). 1.9.9 - 2026-12-18 (IOCs are fetched online, signed; built-in list without internet)
+    Version 1.9.11 - 2026-12-22 (This computer: one failed step no longer stops the check, and a failed check always gives a result file with debug). 1.9.10 - 2026-12-21 (new IOCs, SHA-1 hashes). 1.9.9 - 2026-12-18 (IOCs are fetched online, signed; built-in list without internet)
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ToolVersion = '1.9.10'
+$ToolVersion = '1.9.11'
 # Debug mode is per session (not saved): extra timeline per server in the result file
 $Script:DebugOn = [bool]$DebugMode
 $ScriptFolder = $PSScriptRoot
@@ -125,7 +125,7 @@ function New-Result([string]$run, [string]$scanType, [string]$range, [datetime]$
     $readCsv = { param($name) $path = Join-Path $run $name; if (Test-Path $path) { @(Import-Csv $path -Delimiter ';' -Encoding UTF8) } else { @() } }
     $servers = @(Get-ChildItem $run -Filter '*.csv' -File | Where-Object { $_.Name -notin 'Inventory.csv', 'Unreachable.csv', 'ServerList.csv' } |
         ForEach-Object { Import-Csv $_.FullName -Delimiter ';' -Encoding UTF8 } | Where-Object { $_.Server -and $_.ScriptVersion })
-    if (-not $servers.Count -and -not (& $readCsv 'Unreachable.csv').Count) { return $null }
+    if (-not $servers.Count -and -not @(& $readCsv 'Unreachable.csv').Count) { return $null }   # @(): one single row has no Count in PowerShell 5.1
     foreach ($s in $servers) {
         # Add the log hits (first 20 lines), from <server>_loghits.txt or <customer>_<server>_<time>_loghits.txt
         $hitFile = Get-ChildItem $run -Filter '*_loghits.txt' -File | Where-Object { $_.Name -like "$($s.Server)_*" -or $_.Name -like "*_$($s.Server)_*" } | Select-Object -First 1
@@ -272,7 +272,13 @@ function Start-LocalCheck {
     Write-Host '  This can take a few minutes if there are many IIS logs.' -ForegroundColor DarkGray
     try { Start-Transcript -Path (Join-Path $run 'log.txt') | Out-Null } catch { }
     try {
-        & (Join-Path $ScriptFolder 'Test-IISVulnerability.ps1') -Customer $Settings.Customer -OutputPath $run -Quick:([bool]$Settings.Quick) -DebugMode $Script:DebugOn | Write-Host
+        # 1.9.11: in its own runspace. Called directly inside this try, every small error in the check would stop
+        # the whole check; now such a step is skipped, the same as on servers that are checked over WinRM.
+        $ps = [PowerShell]::Create()
+        $null = $ps.AddCommand((Join-Path $ScriptFolder 'Test-IISVulnerability.ps1')).AddParameters(@{
+            Customer = $Settings.Customer; OutputPath = $run; Quick = [bool]$Settings.Quick; DebugMode = $Script:DebugOn })
+        $failure = $null
+        try { $ps.Invoke() | ForEach-Object { Write-Host $_ } } catch { $failure = $_.Exception.GetBaseException() }
         $csv = Get-ChildItem $run -Filter '*.csv' | Select-Object -First 1
         if ($csv) {
             $r = Import-Csv $csv.FullName -Delimiter ';' -Encoding UTF8
@@ -282,6 +288,28 @@ function Start-LocalCheck {
             $r | Select-Object Server, OS, OSBuild, IIS, ASPNET, DotNetBuild, DotNetKB, DotNetOK, OobKB, OobOK, LastReboot,
                 RebootAfterPatch, RebootPending, OnTime, IOCCount, IOCDetails, LogAttempts, LogKinds, LogOther, Notes | Format-List | Out-String | Write-Host
             & (Join-Path $ScriptFolder 'Merge-IISOverview.ps1') -InputPath $run -OutputPath (Join-Path $run 'Overview') | Out-Null
+        } else {
+            # No result: record this server with the reason, so the SOC sees it too
+            $step = @($ps.Streams.Information | Where-Object { "$($_.MessageData)" -like 'IISCHECK-STEP *' } | Select-Object -Last 1)
+            $step = if ($step.Count) { "$($step[0].MessageData)".Substring(14) } else { 'start' }
+            $reason = if ($failure) { $failure.Message } else { 'the check stopped without a result' }
+            Write-Host "  ERROR at step '$step': $reason" -ForegroundColor Red
+            [pscustomobject]@{ Customer = $Settings.Customer; Server = $env:COMPUTERNAME; Error = "Local check stopped at step '$step': $reason" } |
+                Export-Csv (Join-Path $run 'Unreachable.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
+            $lines = @("IIS-Check $ToolVersion - $env:COMPUTERNAME - $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) - PowerShell $($PSVersionTable.PSVersion)"
+                "No result. Last step: $step", "Reason: $reason")
+            if ($failure.ErrorRecord) { $lines += "$($failure.ErrorRecord.InvocationInfo.PositionMessage)" }
+            $lines += @($ps.Streams.Error | Select-Object -Last 25 | ForEach-Object { "! line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" })
+            $lines | Set-Content (Join-Path $run "$($env:COMPUTERNAME)_debug.txt") -Encoding UTF8
+        }
+        $ps.Dispose()
+        # Debug files in the folder Debug, the same as for a scan of several servers
+        $debugFiles = @(Get-ChildItem $run -Filter '*_debug.txt' -File)
+        if ($debugFiles.Count) {
+            $debugFolder = Join-Path $run 'Debug'
+            $null = New-Item -ItemType Directory -Path $debugFolder -Force
+            $debugFiles | Move-Item -Destination $debugFolder
+            Write-Host "  Debug: $debugFolder (also in the result file)" -ForegroundColor Magenta
         }
     } catch {
         Write-Host "  ERROR: $($_.Exception.Message)" -ForegroundColor Red
@@ -323,7 +351,8 @@ function Show-Help {
     possible attack attempts. Only use it if the SOC asks for it.
 
   DEBUG MODE (D)
-    For when a scan hangs or takes very long. The result file then gets a folder Debug with:
+    For when a scan hangs or takes very long. The folder Debug appears after a scan, inside the result file
+    (and in the Work folder of that run), with:
     Scanner-debug.txt (when every server started, finished, failed or was stopped) and one
     file per server (how long every step took, memory, skipped errors, the log files read).
     A server that does not answer within 20 minutes is always stopped; with debug mode on you

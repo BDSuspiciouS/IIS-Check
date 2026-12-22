@@ -1,6 +1,6 @@
 ﻿IIS-CHECK SCANNER - FOR THE LEAD ENGINEER
 NemesIIS (CVE-2026-142748) | iis2bleed (CVE-2026-145705) | CVE-2026-105519
-Author: Batikan Dulger - version 1.9.10 - 2026-12-21
+Author: Batikan Dulger - version 1.9.11 - 2026-12-22
 ==========================================================================
 
 IN SHORT

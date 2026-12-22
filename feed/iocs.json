@@ -2,7 +2,7 @@
   "format": 1,
   "version": "2026-12-22.1",
   "published": "2026-12-22",
-  "latestScriptVersion": "1.9.10",
+  "latestScriptVersion": "1.9.11",
   "about": "IOC list for IIS-Check (NemesIIS CVE-2026-142748, iis2bleed CVE-2026-145705, CVE-2026-105519). Only adds to the lists built into the script. Signed: iocs.json.sig. Sources per entry are in the release notes.",
   "hashes": {
     "874821F875CD379AFCC8A041AEAE03233B1CA38E70CE813F1695253BA9BA3235": "agent.exe / logon32.exe (WinHost miner) - Elastic",

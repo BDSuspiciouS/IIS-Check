@@ -26,6 +26,11 @@
 
 ## What's new
 
+**1.9.11 (22 December)**
+- **Fixed: "ERROR: The parameter is incorrect" with option 5 (This computer).** On a server where an event log does not exist, for example because Microsoft Defender was removed, the local check stopped without a result. A missing log is now skipped
+- One failed step no longer stops the local check. If the check does stop, you now always get a result file with the reason, the step and a debug file. Scans over WinRM (options 1 to 4) did not have this problem
+- A scan with exactly one unreachable server and no other results now also gives a result file
+
 **IOC list 2026-12-22.1 (22 December), no new download needed for 1.9.9 and later**
 
 - 30 new file hashes (the 5 SHA-1 hashes need 1.9.10), 6 payload and C2 hosts, 37 exploit sources, and new file and webshell names (Datadog, Huntress, Arctic Wolf, Cynet, Field Effect, Previdian, Sophos)
